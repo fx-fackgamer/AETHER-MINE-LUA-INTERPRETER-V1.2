@@ -18,7 +18,7 @@ body{height:100dvh}button,input,textarea{font:inherit}button{border:1px solid va
 .name-row{display:flex;gap:7px;padding:7px 10px;background:#fff;flex:none}.name-row input{min-width:0;flex:1;border:1px solid var(--line);border-radius:10px;padding:9px 11px;outline:none;background:#fbfcff;color:var(--ink)}
 .editor-shell{display:flex;flex:1;min-height:0;margin:0 10px 10px;border:1px solid #263750;border-radius:12px;overflow:hidden;background:#0e1726}.gutter{width:38px;flex:none;padding:11px 5px;text-align:right;overflow:hidden;color:#73849d;background:#111e30;font:12px/1.55 ui-monospace,monospace;white-space:pre}.code{flex:1;min-width:0;min-height:0;resize:none;border:0;outline:none;background:#0e1726;color:#e2edff;padding:11px;font:13px/1.55 ui-monospace,monospace;white-space:pre;tab-size:4;overflow:auto}
 .panel{padding:12px;overflow:auto;min-height:0}.project-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:9px;box-shadow:0 4px 16px #1c376008}.project-title{font-weight:800;font-size:14px;overflow-wrap:anywhere}.project-meta{font-size:10px;color:var(--muted);margin:4px 0 10px}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{font-size:10px;min-height:32px;padding:6px 10px}.empty{padding:35px 14px;text-align:center;color:var(--muted);font-size:12px}
-.preview{flex:1;min-height:0;background:#101827;display:flex;align-items:center;justify-content:center;padding:7px}#gameCanvas{display:block;width:100%;height:100%;object-fit:contain;background:#172337;border-radius:8px}
+.preview{position:relative;flex:1;min-height:0;background:#101827;display:flex;align-items:center;justify-content:center;padding:7px}#gameCanvas{position:relative;z-index:2;display:block;width:100%;height:100%;object-fit:contain;background:transparent;border-radius:8px;touch-action:none}#game3DCanvas{position:absolute;inset:7px;width:calc(100% - 14px);height:calc(100% - 14px);z-index:1;border-radius:8px;display:none;touch-action:none}
 .log{flex:1;min-height:0;margin:10px;border-radius:11px;background:#101827;color:#d3f4df;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace}
 .modal-back{display:none;position:fixed;inset:0;z-index:20;background:#17203366;align-items:flex-end;justify-content:center}.modal-back.show{display:flex}.modal{width:100%;max-height:88%;overflow:auto;background:#fff;border-radius:20px 20px 0 0;padding:16px;box-shadow:0 -10px 40px #0002}.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.modal-head strong{font-size:15px}.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.choice{padding:13px;text-align:left;min-height:65px}.choice b{display:block;font-size:13px}.choice small{display:block;color:var(--muted);font-size:10px;margin-top:4px}.setting-row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);gap:10px;font-size:12px}.setting-row input{width:100px}.toast{position:fixed;z-index:30;bottom:16px;left:50%;transform:translateX(-50%);background:#172033;color:#fff;border-radius:10px;padding:10px 14px;font-size:11px;display:none;max-width:90vw}
 @media(orientation:landscape){.top{height:44px}.brand{font-size:13px}.home{gap:10px}.hero{margin-bottom:2px}.hero-mark{width:48px;height:48px;font-size:25px}.hero h1{font-size:19px}.home-option{min-height:68px;padding:10px}.home-option .ico{width:40px;height:40px}.head{height:40px}.toolbar{padding:5px 8px}.name-row{padding:5px 8px}.editor-shell{margin:0 8px 8px}.code,.gutter{font-size:12px}.modal-back{align-items:center}.modal{width:min(560px,85vw);border-radius:18px;max-height:90%}}
@@ -38,21 +38,9 @@ body{height:100dvh}button,input,textarea{font:inherit}button{border:1px solid va
 .touch-knob{position:absolute;width:46px;height:46px;left:33px;top:33px;border-radius:50%;background:#ffffffbb;border:2px solid #fff;pointer-events:none}
 .touch-buttons{position:absolute;right:18px;bottom:18px;display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
 .touch-buttons button{width:62px;height:62px;border-radius:50%;background:#ffffffd9;border:2px solid #fff;color:#18345f;font-size:11px;padding:4px;touch-action:none}
-.touch-directions{position:absolute;right:18px;top:18px;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,42px);gap:4px;pointer-events:auto}
+.touch-directions{position:absolute;right:18px;top:18px;display:grid;grid-template-columns:repeat(3,42px);gap:4px;pointer-events:auto}
 .touch-directions button{min-height:40px;padding:2px;background:#ffffffd9;touch-action:none}
 #pointerCursor{position:absolute;width:22px;height:22px;border:2px solid #ffdf65;border-radius:50%;transform:translate(-50%,-50%);display:none;pointer-events:none}
-.cc-section{border:1px solid var(--line);border-radius:13px;padding:11px;margin:10px 0;background:#f8faff}
-.cc-section h3{font-size:13px;margin:0 0 8px}
-.cc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.cc-grid button{min-height:42px;padding:7px;font-size:11px}
-.cc-mouse{width:94px;height:132px;margin:8px auto 12px;border:3px solid #27364d;border-radius:42px;background:linear-gradient(90deg,#e9eef6 49%,#cbd5e1 50%,#e9eef6 51%);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:42px 1fr 28px;overflow:hidden;position:relative}
-.cc-mouse button{border:0;border-radius:0;background:transparent;min-height:0;padding:2px;font-size:9px;color:#172033}
-.cc-mouse .wheel{grid-column:1/3;grid-row:2;justify-self:center;width:15px;height:40px;border-radius:9px;background:#64748b;color:white;font-size:8px}
-.cc-mouse .left{grid-column:1;grid-row:1}.cc-mouse .right{grid-column:2;grid-row:1}
-.cc-touchpad{height:112px;border:3px solid #526174;border-radius:12px;background:linear-gradient(145deg,#e8edf4,#cbd5e1);display:grid;place-items:center;touch-action:none;user-select:none;color:#334155;font-size:11px}
-.cc-touchpad.active{background:#dbeafe;border-color:#2864dc}
-.cc-note{font-size:10px;color:var(--muted);line-height:1.5}
-
 @media(orientation:portrait){#previewPane.run-fullscreen>.head{height:42px}.run-settings{left:0;right:0;bottom:0;height:48%;border-radius:18px 18px 0 0}.preview.settings-open #gameCanvas{height:52%;width:100%;align-self:flex-start}.preview.settings-open #touchLayer{height:52%}.preview.settings-open .run-tools{bottom:calc(48% + 8px)}}
 @media(orientation:landscape){#previewPane.run-fullscreen{flex-direction:row!important}#previewPane.run-fullscreen>.head{position:absolute;top:0;left:0;right:0;height:38px;z-index:2}#previewPane.run-fullscreen .preview{margin-top:38px;width:100%;height:calc(100% - 38px)}.run-settings{left:0;top:38px;bottom:0;width:min(310px,42vw);border-radius:0 16px 0 0}.preview.settings-open #gameCanvas{width:calc(100% - min(310px,42vw));height:100%;margin-left:min(310px,42vw)}.preview.settings-open #touchLayer{left:min(310px,42vw)}.preview.settings-open .run-tools{left:calc(min(310px,42vw) + 12px)}}
 @media(max-width:420px){.touch-joystick{width:96px;height:96px}.touch-knob{width:40px;height:40px;left:26px;top:26px}.touch-buttons button{width:54px;height:54px}}
@@ -77,7 +65,7 @@ body{height:100dvh}button,input,textarea{font:inherit}button{border:1px solid va
   <div class="editor-shell"><div class="gutter" id="lineNumbers">1</div><textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea></div>
  </div>
  <div class="screen" id="savedPane"><div class="head"><strong>SAVE DONE · SAVED PROJECTS</strong><button id="refreshSaved">↻ Refresh</button></div><div class="panel" id="savedList"></div></div>
- <div class="screen" id="previewPane"><div class="head"><strong id="runTitle">PREVIEW / RUN</strong><div class="right"><button id="reloadBtn">↻ Reload</button><button id="stopBtn">■ Stop</button><button id="exitRunBtn">× Close</button></div></div><div class="preview" id="runStage"><canvas id="gameCanvas" width="800" height="450"></canvas><div id="touchLayer"><div class="touch-joystick" id="touchJoy"><div class="touch-knob" id="touchKnob"></div></div><div class="touch-buttons" id="touchButtons"><button data-touch="jump">JUMP</button><button data-touch="act">ACT</button></div><div class="touch-directions" id="touchDirections"><button data-touch="forward">FWD</button><button data-touch="up">UP</button><button data-touch="backward">BACK</button><button data-touch="left">LEFT</button><button data-touch="down">DOWN</button><button data-touch="right">RIGHT</button></div><div id="pointerCursor"></div></div><div class="run-tools"><button id="folderSettingsBtn">▣ Folder Settings</button></div><div class="run-settings" id="runSettings"><div class="setting-title"><span id="runSettingsTitle">FOLDER SETTINGS</span><button id="closeRunSettings">×</button></div><div id="controlMenu"><button class="setting-choice" data-run-control="jj"><b>j.j — Joystick + Jump</b><small>Virtual joystick এবং Jump button</small></button><button class="setting-choice" data-run-control="abrl"><b>ABRL — Directional controls</b><small>Forward · Backward · Right · Left · Up · Down</small></button><button class="setting-choice" data-run-control="ja"><b>j.A — Joystick + ABRL</b><small>Joystick, Jump এবং সব Direction</small></button><button class="setting-choice" data-run-control="mm"><b>m.m — Mouse tools</b><small>Pointer · Path · Hand · Select</small></button><button class="setting-choice" data-run-control="cc"><b>C.C — Mouse & Touchpad</b><small>Mouse buttons · Wheel · Laptop Touchpad · OK · Open</small></button><button class="setting-choice" data-run-control="kb"><b>K.B — Keyboard</b><small>Keyboard এবং Arrow/WASD input</small></button></div><div class="subpanel" id="controlSubpanel"><button id="backControlMenu">← Back</button><div id="controlSubContent"></div></div></div></div></div>
+ <div class="screen" id="previewPane"><div class="head"><strong id="runTitle">PREVIEW / RUN</strong><div class="right"><button id="reloadBtn">↻ Reload</button><button id="stopBtn">■ Stop</button><button id="exitRunBtn">× Close</button></div></div><div class="preview" id="runStage"><canvas id="game3DCanvas" aria-label="WebGL 2 3D scene"></canvas><canvas id="gameCanvas" width="800" height="450"></canvas><div id="touchLayer"><div class="touch-joystick" id="touchJoy"><div class="touch-knob" id="touchKnob"></div></div><div class="touch-buttons" id="touchButtons"><button data-touch="jump">JUMP</button><button data-touch="action">ACT</button></div><div class="touch-directions" id="touchDirections"><span></span><button data-touch="up">▲</button><span></span><button data-touch="left">◀</button><button data-touch="down">▼</button><button data-touch="right">▶</button><span></span><button data-touch="back">BACK</button><span></span></div><div id="pointerCursor"></div></div><div class="run-tools"><button id="folderSettingsBtn">▣ Folder Settings</button></div><div class="run-settings" id="runSettings"><div class="setting-title"><span id="runSettingsTitle">FOLDER SETTINGS</span><button id="closeRunSettings">×</button></div><div id="controlMenu"><button class="setting-choice" data-run-control="jj"><b>j.j — Joystick + Jump</b><small>Virtual joystick এবং Jump button</small></button><button class="setting-choice" data-run-control="abrl"><b>ABRL — Directional controls</b><small>Forward · Backward · Right · Left · Up · Down</small></button><button class="setting-choice" data-run-control="ja"><b>j.A — Joystick + ABRL</b><small>Joystick, Jump এবং সব Direction</small></button><button class="setting-choice" data-run-control="mm"><b>m.m — Mouse tools</b><small>Pointer · Path · Hand · Select</small></button><button class="setting-choice" data-run-control="cc"><b>C.C — Command shortcuts</b><small>Ctrl+C · Ctrl+V · Ctrl+Z · Ctrl+S</small></button><button class="setting-choice" data-run-control="kb"><b>K.B — Keyboard</b><small>Keyboard এবং Arrow/WASD input</small></button></div><div class="subpanel" id="controlSubpanel"><button id="backControlMenu">← Back</button><div id="controlSubContent"></div></div></div></div></div>
  <div class="screen" id="consolePane"><div class="head"><strong>CONSOLE / ERROR</strong><button id="clearConsole">Clear</button></div><div class="log" id="consoleLog">AETHER MINE LUA ENGINE V3 ready.</div></div>
 </section>
 
@@ -91,7 +79,7 @@ body{height:100dvh}button,input,textarea{font:inherit}button{border:1px solid va
   <button class="choice" data-control="abrl"><b>ABRL</b><small>Forward · Back · Left · Right · Up · Down</small></button>
   <button class="choice" data-control="ja"><b>j.A</b><small>Joystick + Jump + Directional</small></button>
   <button class="choice" data-control="mm"><b>m.m</b><small>Mouse · Path · Hand · Select</small></button>
-  <button class="choice" data-control="cc"><b>C.C</b><small>Mouse & Touchpad · OK · Open</small></button>
+  <button class="choice" data-control="cc"><b>C.C</b><small>Command shortcuts</small></button>
   <button class="choice" data-control="kb"><b>K.B</b><small>Keyboard input</small></button>
  </div>
  <div class="setting-row"><span>Editor text size</span><span><button id="modalZoomOut">A−</button> <button id="modalZoomIn">A+</button></span></div>
@@ -105,7 +93,7 @@ body{height:100dvh}button,input,textarea{font:inherit}button{border:1px solid va
 const $=id=>document.getElementById(id);
 const STORE='aether_mine_lua_v21_projects',APPLIED='aether_mine_lua_v21_applied',SETTINGS='aether_mine_lua_v21_settings';
 const starter=`-- AETHER MINE LUA ENGINE V3
--- Simple 2D test scene\n-- Game UI controls can be created with control.button(id,label,x,y,w,h)\n-- Example: if control.button("start","START",300,180,180,55) then print("Start selected") end
+-- Simple 2D test scene
 
 game.create(800, 450)
 local x, y = 100, 330
@@ -125,8 +113,8 @@ function draw()
   game.text("Use keyboard arrows to move", 20, 65, 15, "#ffffff")
 end
 print("Lua 5.4 project ready")`;
-let projects={},applied=[],settings={zoom:13,control:'jj'},active=false,raf=0,keys=new Set(),actions=new Set(),axisX=0,axisY=0,pointer={x:0,y:0,down:false},uiButtons=[],gameRequestsJoystick=false;
-const code=$('code'),canvas=$('gameCanvas'),ctx=canvas.getContext('2d');
+let projects={},applied=[],settings={zoom:13,control:'jj'},active=false,raf=0,keys=new Set(),actions=new Set(),axisX=0,axisY=0,pointer={x:0,y:0,down:false},uiButtons=[];
+const code=$('code'),canvas=$('gameCanvas'),ctx=canvas.getContext('2d'),canvas3D=$('game3DCanvas');
 function readStore(){try{projects=JSON.parse(localStorage.getItem(STORE)||'{}');applied=JSON.parse(localStorage.getItem(APPLIED)||'[]');settings={...settings,...JSON.parse(localStorage.getItem(SETTINGS)||'{}')}}catch(e){projects={};applied=[]}}
 function persist(){localStorage.setItem(STORE,JSON.stringify(projects));localStorage.setItem(APPLIED,JSON.stringify(applied));localStorage.setItem(SETTINGS,JSON.stringify(settings))}
 function toast(s){let t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',1900)}
@@ -159,12 +147,40 @@ function drawGameImage(src,x,y,w,h,crop=null){
    ctx.drawImage(img,x,y,w,h);
  }catch(e){log('IMAGE DRAW ERROR: '+e.message)}
 }
+
+// ---------------- AETHER MINE V3: WebGL 2 Renderer Foundation ----------------
+const threeState={enabled:false,gl:null,program:null,objects:new Map(),camera:{x:0,y:3,z:7,rx:-.25,ry:0,rz:0,fov:60},background:'#172337',meshes:{}};
+function hexColor(value){let h=String(value||'#ffffff').replace('#','').trim();if(h.length===3)h=h.split('').map(c=>c+c).join('');let n=parseInt(h.slice(0,6),16);if(!Number.isFinite(n))n=0xffffff;return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1]}
+function matMul(a,b){let o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function matIdentity(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])}
+function matTranslate(x,y,z){let m=matIdentity();m[12]=x;m[13]=y;m[14]=z;return m}
+function matScale(x,y,z){let m=matIdentity();m[0]=x;m[5]=y;m[10]=z;return m}
+function matRotateX(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1])}
+function matRotateY(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1])}
+function matRotateZ(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1])}
+function matPerspective(fov,aspect,near,far){let f=1/Math.tan(fov*Math.PI/360),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
+function vecNorm(v){let l=Math.hypot(v[0],v[1],v[2])||1;return v.map(x=>x/l)}
+function matLookAt(eye,target){let z=vecNorm([eye[0]-target[0],eye[1]-target[1],eye[2]-target[2]]),x=vecNorm([z[2],0,-z[0]]);if(Math.hypot(...x)<1e-5)x=[1,0,0];let y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]),-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]),-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]),1])}
+function meshData(type){let p=[],n=[];function tri(a,b,c,normal){for(let v of [a,b,c]){p.push(...v);n.push(...normal)}}
+ if(type==='cube'){let faces=[[[ -1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],[0,0,1]],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1],[0,0,-1]],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1],[0,1,0]],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,-1,0]],[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1],[1,0,0]],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,0,0]]];for(let f of faces){let[a,b,c,d,no]=f;tri(a,b,c,no);tri(a,c,d,no)}}
+ else if(type==='plane'){let no=[0,1,0],a=[-1,0,-1],b=[1,0,-1],c=[1,0,1],d=[-1,0,1];tri(a,c,b,no);tri(a,d,c,no)}
+ else {let lat=16,lon=24;for(let i=0;i<lat;i++){let t1=i*Math.PI/lat,t2=(i+1)*Math.PI/lat;for(let j=0;j<lon;j++){let p1=j*2*Math.PI/lon,p2=(j+1)*2*Math.PI/lon;let v=(t,ph)=>[Math.sin(t)*Math.cos(ph),Math.cos(t),Math.sin(t)*Math.sin(ph)];let a=v(t1,p1),b=v(t2,p1),c=v(t2,p2),d=v(t1,p2);tri(a,c,b,a);tri(a,d,c,a)}}}
+ return{positions:new Float32Array(p),normals:new Float32Array(n),count:p.length/3}}
+function compileShader(gl,type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||'WebGL shader compile failed');return sh}
+function init3D(){if(threeState.gl)return true;let gl=canvas3D.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){log('3D ERROR: এই Android WebView-এ WebGL 2 পাওয়া যায়নি।');return false}
+ const vs=`#version 300 es\nin vec3 aPosition;in vec3 aNormal;uniform mat4 uMVP;uniform mat4 uModel;out vec3 vNormal;void main(){gl_Position=uMVP*vec4(aPosition,1.0);vNormal=mat3(uModel)*aNormal;}`;
+ const fs=`#version 300 es\nprecision highp float;in vec3 vNormal;uniform vec4 uColor;out vec4 outColor;void main(){vec3 N=normalize(vNormal);vec3 L=normalize(vec3(-0.45,0.85,0.55));float diffuse=max(dot(N,L),0.0);float light=0.34+0.66*diffuse;outColor=vec4(uColor.rgb*light,uColor.a);}`;
+ try{let pr=gl.createProgram();gl.attachShader(pr,compileShader(gl,gl.VERTEX_SHADER,vs));gl.attachShader(pr,compileShader(gl,gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));threeState.gl=gl;threeState.program=pr;threeState.locations={pos:gl.getAttribLocation(pr,'aPosition'),normal:gl.getAttribLocation(pr,'aNormal'),mvp:gl.getUniformLocation(pr,'uMVP'),model:gl.getUniformLocation(pr,'uModel'),color:gl.getUniformLocation(pr,'uColor')};gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);for(let t of ['cube','sphere','plane']){let d=meshData(t),vao=gl.createVertexArray();gl.bindVertexArray(vao);let pb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,d.positions,gl.STATIC_DRAW);gl.enableVertexAttribArray(threeState.locations.pos);gl.vertexAttribPointer(threeState.locations.pos,3,gl.FLOAT,false,0,0);let nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,d.normals,gl.STATIC_DRAW);gl.enableVertexAttribArray(threeState.locations.normal);gl.vertexAttribPointer(threeState.locations.normal,3,gl.FLOAT,false,0,0);threeState.meshes[t]={vao,count:d.count}}gl.bindVertexArray(null);return true}catch(e){log('3D INIT ERROR: '+e.message);threeState.gl=null;return false}}
+function render3D(){if(!threeState.enabled||!init3D())return;let gl=threeState.gl,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas3D.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas3D.clientHeight*dpr));if(canvas3D.width!==w||canvas3D.height!==h){canvas3D.width=w;canvas3D.height=h}gl.viewport(0,0,w,h);let bg=hexColor(threeState.background);gl.clearColor(bg[0],bg[1],bg[2],bg[3]);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(threeState.program);let c=threeState.camera,pitch=c.rx,yaw=c.ry,forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)],target=[c.x+forward[0],c.y+forward[1],c.z+forward[2]],view=matLookAt([c.x,c.y,c.z],target),proj=matPerspective(c.fov,w/h,.1,1000),vp=matMul(proj,view);for(let o of threeState.objects.values()){let model=matMul(matMul(matMul(matMul(matTranslate(o.x,o.y,o.z),matRotateZ(o.rz)),matRotateY(o.ry)),matRotateX(o.rx)),matScale(o.sx,o.sy,o.sz)),mvp=matMul(vp,model),mesh=threeState.meshes[o.type];if(!mesh)continue;gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(threeState.locations.mvp,false,mvp);gl.uniformMatrix4fv(threeState.locations.model,false,model);gl.uniform4fv(threeState.locations.color,hexColor(o.color));gl.drawArrays(gl.TRIANGLES,0,mesh.count)}gl.bindVertexArray(null)}
+function parse3D(row){let a=row.slice(4).split('\t').map(decode),cmd=a[0],n=i=>Number(a[i]||0);if(cmd==='mode'){threeState.enabled=a[1]==='3d';canvas3D.style.display=threeState.enabled?'block':'none';if(threeState.enabled&&!init3D())threeState.enabled=false}else if(cmd==='clear'){threeState.objects.clear()}else if(cmd==='background'){threeState.background=a[1]||'#172337'}else if(cmd==='camera'){threeState.camera={x:n(1),y:n(2),z:n(3),rx:n(4),ry:n(5),rz:n(6),fov:n(7)||60}}else if(cmd==='object'){let id=a[2],old=threeState.objects.get(id)||{rx:0,ry:0,rz:0};threeState.objects.set(id,{...old,type:a[1],x:n(3),y:n(4),z:n(5),sx:n(6),sy:n(7),sz:n(8),color:a[9]||'#64a8ff'})}else if(cmd==='transform'){let o=threeState.objects.get(a[1]);if(o){let k=a[2],x=n(3),y=n(4),z=n(5);if(k==='position'){o.x=x;o.y=y;o.z=z}else if(k==='rotation'){o.rx=x;o.ry=y;o.rz=z}else if(k==='scale'){o.sx=x;o.sy=y;o.sz=z}}}else if(cmd==='color'){let o=threeState.objects.get(a[1]);if(o)o.color=a[2]}else if(cmd==='remove')threeState.objects.delete(a[1])}
+
 function parse(raw){
  if(!raw)return;
  uiButtons=[];
- ctx.setTransform(1,0,0,1,0,0);
+ ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
  raw.split(/\r?\n/).forEach(row=>{
   if(row.startsWith('@PRINT\t')){log(decode(row.slice(7)));return}
+  if(row.startsWith('@3D\t')){parse3D(row);return}
   if(row.startsWith('@GAME\t')){
    let a=row.slice(6).split('\t'),cmd=a[0],v=a.slice(1).map(decode),n=i=>Number(v[i]||0);
    if(cmd==='create'){
@@ -197,8 +213,7 @@ function parse(raw){
    }
    return;
   }
-  if(row.startsWith('@CONTROL\t')){let c=row.slice(9);if(c==='joystick'){gameRequestsJoystick=true;$('touchJoy').style.display='block'}return;}
-   if(!row.startsWith('@UI\t'))return;
+  if(!row.startsWith('@UI\t'))return;
   // UI stays in screen coordinates, independent of the world camera.
   ctx.setTransform(1,0,0,1,0,0);
   let a=row.slice(4).split('\t'),cmd=a[0],v=a.slice(1).map(decode),n=i=>Number(v[i]||0);
@@ -215,10 +230,11 @@ function parse(raw){
   }
  });
  ctx.setTransform(1,0,0,1,0,0);
+ render3D();
 }
-function runCode(){gameRequestsJoystick=false;if(!window.AetherLua||typeof AetherLua.runGame!=='function'){log('ERROR: Android Lua Bridge V3 compatible build required.');showEditorPane('consolePane');return}stop(false);$('consoleLog').textContent='';log('Starting Lua project…');showEditorPane('previewPane');$('previewPane').classList.add('run-fullscreen');$('runTitle').textContent=$('projectName').value.trim()||'AETHER MINE · RUN';try{let result=AetherLua.runGame(code.value);parse(result);if((result||'').includes('@PRINT\tERROR:')){log('Lua runtime reported an error.');$('previewPane').classList.remove('run-fullscreen');showEditorPane('consolePane');return}active=true;raf=requestAnimationFrame(frame);log('Run started.')}catch(e){log('RUN ERROR: '+e.message);$('previewPane').classList.remove('run-fullscreen');showEditorPane('consolePane')}}
+function runCode(){if(!window.AetherLua||typeof AetherLua.runGame!=='function'){log('ERROR: Android Lua Bridge V3 compatible build required.');showEditorPane('consolePane');return}stop(false);$('consoleLog').textContent='';log('Starting Lua project…');showEditorPane('previewPane');$('previewPane').classList.add('run-fullscreen');$('runTitle').textContent=$('projectName').value.trim()||'AETHER MINE · RUN';try{let result=AetherLua.runGame(code.value);parse(result);if((result||'').includes('@PRINT\tERROR:')){log('Lua runtime reported an error.');$('previewPane').classList.remove('run-fullscreen');showEditorPane('consolePane');return}active=true;raf=requestAnimationFrame(frame);log('Run started.')}catch(e){log('RUN ERROR: '+e.message);$('previewPane').classList.remove('run-fullscreen');showEditorPane('consolePane')}}
 function frame(){if(!active)return;try{let result;if(typeof AetherLua.frameInput==='function')result=AetherLua.frameInput([...keys].join(','),axisX,axisY,pointer.x,pointer.y,pointer.down,[...actions].join(','));else result=AetherLua.frame([...keys].join(','));parse(result)}catch(e){log('FRAME ERROR: '+e.message);stop();$('previewPane').classList.remove('run-fullscreen');showEditorPane('consolePane');return}raf=requestAnimationFrame(frame)}
-function stop(callNative=true){active=false;if(raf)cancelAnimationFrame(raf);raf=0;keys.clear();actions.clear();axisX=axisY=0;pointer.down=false;if(callNative&&window.AetherLua&&AetherLua.stopGame)try{AetherLua.stopGame()}catch(e){}}
+function stop(callNative=true){active=false;if(raf)cancelAnimationFrame(raf);raf=0;keys.clear();actions.clear();axisX=axisY=0;pointer.down=false;threeState.objects.clear();threeState.enabled=false;canvas3D.style.display='none';if(callNative&&window.AetherLua&&AetherLua.stopGame)try{AetherLua.stopGame()}catch(e){}}
 function setZoom(v){settings.zoom=Math.max(10,Math.min(24,v));code.style.fontSize=settings.zoom+'px';persist()}
 $('goEditor').onclick=()=>{showScreen('editorScreen');showEditorPane('editorPane')};$('goStart').onclick=()=>{renderApplied();showScreen('startScreen')};$('backHome').onclick=()=>showScreen('homeScreen');$('startHome').onclick=()=>showScreen('homeScreen');
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showEditorPane(b.dataset.page));
@@ -230,72 +246,13 @@ document.querySelectorAll('[data-control]').forEach(b=>b.onclick=()=>{settings.c
 code.addEventListener('input',lineSync);code.addEventListener('scroll',syncGutter);code.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();let a=code.selectionStart,b=code.selectionEnd;code.setRangeText('    ',a,b,'end');lineSync()}});
 function mapKey(e){let k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')return'left';if(k==='arrowright'||k==='d')return'right';if(k===' '||k==='arrowup'||k==='w')return'jump';if(k==='arrowdown'||k==='s')return'down';return null}
 window.addEventListener('keydown',e=>{let k=mapKey(e);if(k){e.preventDefault();keys.add(k)}});window.addEventListener('keyup',e=>{let k=mapKey(e);if(k)keys.delete(k)});window.addEventListener('blur',()=>{keys.clear();actions.clear();axisX=axisY=0;pointer.down=false;knob.style.transform='translate(0,0)'});document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();actions.clear();axisX=axisY=0;pointer.down=false;knob.style.transform='translate(0,0)'}});
-function openControlSub(id){
- $('controlMenu').style.display='none';$('controlSubpanel').classList.add('active');
- let names={jj:'j.j — Joystick + Jump + Act',abrl:'ABRL — Directional controls',ja:'j.A — Joystick + ABRL',mm:'m.m — Mouse tools',cc:'C.C — Mouse & Touchpad',kb:'K.B — Keyboard'};
- $('runSettingsTitle').textContent=names[id]||'CONTROL SETTINGS';
- const descriptions={
-  jj:'Joystick দিয়ে চলাচল, JUMP দিয়ে লাফ এবং ACT দিয়ে গেমের নির্ধারিত Action চালাও।',
-  abrl:'Forward, Backward, Left, Right, Up ও Down আলাদা ইনপুট হিসেবে পাঠানো হবে।',
-  ja:'Joystick, Jump, Act এবং ছয় দিকের Direction একসঙ্গে ব্যবহার করা যাবে।',
-  mm:'Pointer সরাও, Path mode-এ টেনে চিহ্ন দাও, Hand mode-এ drag করো এবং Select mode-এ UI নির্বাচন করো।',
-  cc:'Mouse ও Laptop Touchpad আলাদা করে ব্যবহার করো। Left/Right click, wheel, OK ও Open গেমের ইনপুটে পাঠানো হবে।',
-  kb:'Arrow keys/WASD, Space, Enter ও Escape দিয়ে গেম নিয়ন্ত্রণ করো।'
- };
- let html='<p style="font-size:12px;line-height:1.7">'+descriptions[id]+'</p>';
- if(id==='mm'){
-  html+=`<div class="cc-section"><h3>Mouse Tools</h3><div class="cc-grid">
-   <button data-mmode="pointer">Pointer</button><button data-mmode="path">Path</button><button data-mmode="hand">Hand</button><button data-mmode="select">Select</button>
-  </div><p class="cc-note">Canvas-এর উপর drag/tap করলে Pointer position ও Select input গেমে যাবে।</p></div>`;
- }
- if(id==='cc'){
-  html+=`<div class="cc-section"><h3>1. Mouse</h3>
-   <div class="cc-mouse"><button class="left" data-mouse="left">LEFT</button><button class="right" data-mouse="right">RIGHT</button><button class="wheel" id="mouseWheel">●</button></div>
-   <div class="cc-grid"><button data-mouse="left">Left Click</button><button data-mouse="right">Right Click</button><button data-mouse="middle">Middle</button><button id="wheelUp">Wheel ▲</button><button id="wheelDown">Wheel ▼</button><button data-cc-action="ok">OK</button><button data-cc-action="open">Open</button></div>
-   <p class="cc-note">Mouse-এর Left, Right ও Middle button চেপে ধরে রাখলে সংশ্লিষ্ট input active থাকবে। Wheel উপরে/নিচে scroll event পাঠাবে।</p></div>
-   <div class="cc-section"><h3>2. Laptop Touchpad</h3><div class="cc-touchpad" id="ccTouchpad">এখানে আঙুল দিয়ে সরাও / ট্যাপ করো</div>
-   <div class="cc-grid" style="margin-top:8px"><button data-cc-action="ok">OK / Select</button><button data-cc-action="open">Open</button><button data-cc-action="hand">Hand</button></div>
-   <p class="cc-note">Touchpad drag = Pointer move, Tap = Left click, দুই আঙুলের মতো vertical swipe = Scroll।</p></div>`;
- }
- if(id==='jj'||id==='ja'){
-  html+='<div class="cc-section"><h3>Action mapping</h3><p class="cc-note">JUMP → input.down("jump") · ACT → input.down("act")</p></div>';
- }
- html+='<button id="useThisControl" class="primary">এই Control চালু করো</button>';
- $('controlSubContent').innerHTML=html;
- $('controlSubContent').querySelectorAll('[data-mmode]').forEach(b=>b.onclick=()=>{mouseMode=b.dataset.mmode;toast('Mouse mode: '+mouseMode)});
- $('controlSubContent').querySelectorAll('[data-mouse]').forEach(b=>bindActionHold(b,'mouse_'+b.dataset.mouse));
- $('controlSubContent').querySelectorAll('[data-cc-action]').forEach(b=>bindActionHold(b,b.dataset.ccAction));
- const wheel=(dir)=>{actions.add(dir>0?'wheel_up':'wheel_down');setTimeout(()=>actions.delete(dir>0?'wheel_up':'wheel_down'),100)};
- $('wheelUp')?.addEventListener('click',()=>wheel(1));$('wheelDown')?.addEventListener('click',()=>wheel(-1));
- $('mouseWheel')?.addEventListener('click',()=>wheel(1));
- const pad=$('ccTouchpad');
- if(pad){
-  let lastY=0, moved=false;
-  pad.addEventListener('pointerdown',e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);pad.classList.add('active');lastY=e.clientY;moved=false;pointer.down=true;actions.add('mouse_left')});
-  pad.addEventListener('pointermove',e=>{if(!pad.hasPointerCapture(e.pointerId))return;let dx=e.movementX||0,dy=e.movementY||0;moved ||= Math.abs(dx)+Math.abs(dy)>2;moveVirtualPointer(dx,dy);if(Math.abs(e.clientY-lastY)>4){wheel(e.clientY<lastY?1:-1);lastY=e.clientY}});
-  const end=()=>{pad.classList.remove('active');pointer.down=false;actions.delete('mouse_left');if(!moved)actions.add('select');setTimeout(()=>actions.delete('select'),90)};
-  pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
- }
- $('useThisControl').onclick=()=>{settings.control=id;persist();applyControlProfile();toast(names[id]+' enabled')};
-}
-function bindActionHold(el,id){
- let down=e=>{e.preventDefault();actions.add(id);el.setPointerCapture?.(e.pointerId)};
- let up=e=>{e.preventDefault();actions.delete(id)};
- el.addEventListener('pointerdown',down);
- ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,up));
-}
-function moveVirtualPointer(dx,dy){
- let r=canvas.getBoundingClientRect();
- pointer.x=Math.max(0,Math.min(canvas.width,pointer.x+dx*canvas.width/r.width));
- pointer.y=Math.max(0,Math.min(canvas.height,pointer.y+dy*canvas.height/r.height));
- $('pointerCursor').style.display='block';
-}
-let mouseMode='pointer';
+function openControlSub(id){$('controlMenu').style.display='none';$('controlSubpanel').classList.add('active');let names={jj:'j.j — Joystick + Jump',abrl:'ABRL — Directional controls',ja:'j.A — Combined controls',mm:'m.m — Mouse tools',cc:'C.C — Command shortcuts',kb:'K.B — Keyboard'};$('runSettingsTitle').textContent=names[id]||'CONTROL SETTINGS';let descriptions={jj:'Joystick ধরে টেনে চলাচল করো। JUMP বোতাম input.down("jump") চালাবে।',abrl:'▲ ▼ ◀ ▶ এবং BACK বোতাম ব্যবহার করো। Up/Down/Left/Right/Back input key পাঠানো হবে।',ja:'Joystick এবং Directional বোতাম একসঙ্গে চালু থাকবে।',mm:'Run canvas-এ টাচ করলে pointerX(), pointerY() এবং pointerDown() পাওয়া যাবে।',cc:'Ctrl+C Copy, Ctrl+V Paste, Ctrl+Z Undo, Ctrl+S Save shortcut editor-এ কাজ করে।',kb:'Arrow keys অথবা WASD দিয়ে চলাচল; Space/ArrowUp দিয়ে Jump।'};$('controlSubContent').innerHTML='<p style="font-size:12px;line-height:1.7">'+descriptions[id]+'</p><button id="useThisControl" class="primary">এই Control চালু করো</button>';$('useThisControl').onclick=()=>{settings.control=id;persist();applyControlProfile();toast(names[id]+' enabled')};}
+function applyControlProfile(){let c=settings.control;if(!['jj','abrl','ja','mm','cc','kb'].includes(c)){c='jj';settings.control=c;persist();}$('controlProfile').textContent=c.toUpperCase();$('touchJoy').style.display=(c==='jj'||c==='ja')?'block':'none';$('touchButtons').style.display=(c==='jj'||c==='ja')?'flex':'none';$('touchDirections').style.display=(c==='abrl'||c==='ja')?'grid':'none';$('pointerCursor').style.display=c==='mm'?'block':'none';}
 document.querySelectorAll('[data-run-control]').forEach(b=>b.onclick=()=>openControlSub(b.dataset.runControl));$('backControlMenu').onclick=()=>{$('controlSubpanel').classList.remove('active');$('controlMenu').style.display='block';$('runSettingsTitle').textContent='FOLDER SETTINGS'};$('folderSettingsBtn').onclick=()=>{$('runSettings').classList.toggle('open');$('runStage').classList.toggle('settings-open',$('runSettings').classList.contains('open'));$('controlSubpanel').classList.remove('active');$('controlMenu').style.display='block';$('runSettingsTitle').textContent='FOLDER SETTINGS'};$('closeRunSettings').onclick=()=>{$('runSettings').classList.remove('open');$('runStage').classList.remove('settings-open')};$('exitRunBtn').onclick=()=>{stop();$('previewPane').classList.remove('run-fullscreen');$('runSettings').classList.remove('open');$('runStage').classList.remove('settings-open');showEditorPane('editorPane')};
 function bindHold(el,key){if(!el)return;let down=e=>{e.preventDefault();keys.add(key);el.setPointerCapture?.(e.pointerId)},up=e=>{e.preventDefault();keys.delete(key)};el.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,up))}
 document.querySelectorAll('[data-touch]').forEach(el=>bindHold(el,el.dataset.touch));
 const joy=$('touchJoy'),knob=$('touchKnob');let joyPointer=null;function joyMove(e){let r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),lim=r.width*.34,len=Math.hypot(dx,dy)||1,k=Math.min(1,lim/len);axisX=Math.max(-1,Math.min(1,dx/lim));axisY=Math.max(-1,Math.min(1,dy/lim));knob.style.transform=`translate(${dx*k}px,${dy*k}px)`}function joyEnd(){joyPointer=null;axisX=axisY=0;knob.style.transform='translate(0,0)'}joy.addEventListener('pointerdown',e=>{e.preventDefault();joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);joyMove(e)});joy.addEventListener('pointermove',e=>{if(joyPointer===e.pointerId)joyMove(e)});['pointerup','pointercancel','lostpointercapture'].forEach(t=>joy.addEventListener(t,joyEnd));
-canvas.addEventListener('pointerdown',e=>{let r=canvas.getBoundingClientRect(),sx=canvas.width/r.width,sy=canvas.height/r.height;pointer.x=(e.clientX-r.left)*sx;pointer.y=(e.clientY-r.top)*sy;pointer.down=true;actions.add('mouse_left');if(mouseMode==='select')actions.add('select');for(let b of uiButtons){if(pointer.x>=b.x&&pointer.x<=b.x+b.w&&pointer.y>=b.y&&pointer.y<=b.y+b.h)actions.add(b.id)}canvas.setPointerCapture?.(e.pointerId)});canvas.addEventListener('pointermove',e=>{let r=canvas.getBoundingClientRect();pointer.x=(e.clientX-r.left)*canvas.width/r.width;pointer.y=(e.clientY-r.top)*canvas.height/r.height;if(pointer.down){if(mouseMode==='select')actions.add('select');if(mouseMode==='path')actions.add('path');if(mouseMode==='hand')actions.add('hand');}$('pointerCursor').style.left=(e.clientX-r.left)+'px';$('pointerCursor').style.top=(e.clientY-r.top)+'px'});function pointerUp(){pointer.down=false;['mouse_left','select','path','hand'].forEach(k=>actions.delete(k))}['pointerup','pointercancel','lostpointercapture'].forEach(t=>canvas.addEventListener(t,pointerUp));
+canvas.addEventListener('pointerdown',e=>{let r=canvas.getBoundingClientRect(),sx=canvas.width/r.width,sy=canvas.height/r.height;pointer.x=(e.clientX-r.left)*sx;pointer.y=(e.clientY-r.top)*sy;pointer.down=true;for(let b of uiButtons){if(pointer.x>=b.x&&pointer.x<=b.x+b.w&&pointer.y>=b.y&&pointer.y<=b.y+b.h)actions.add(b.id)}canvas.setPointerCapture?.(e.pointerId)});canvas.addEventListener('pointermove',e=>{let r=canvas.getBoundingClientRect();pointer.x=(e.clientX-r.left)*canvas.width/r.width;pointer.y=(e.clientY-r.top)*canvas.height/r.height;$('pointerCursor').style.left=(e.clientX-r.left)+'px';$('pointerCursor').style.top=(e.clientY-r.top)+'px'});function pointerUp(){pointer.down=false;actions.clear()}['pointerup','pointercancel','lostpointercapture'].forEach(t=>canvas.addEventListener(t,pointerUp));
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['c','v','z','s'].includes(e.key.toLowerCase())){if(document.activeElement===code){if(e.key.toLowerCase()==='s'){e.preventDefault();save()}return}}});
 readStore();code.value=starter;lineSync();setZoom(settings.zoom);$('controlProfile').textContent=settings.control;applyControlProfile();try{$('engineStatus').textContent=window.AetherLua?.nativeEngineStatus?.()||'LUA BRIDGE CHECK'}catch(e){$('engineStatus').textContent='BRIDGE CHECK'}
 })();
