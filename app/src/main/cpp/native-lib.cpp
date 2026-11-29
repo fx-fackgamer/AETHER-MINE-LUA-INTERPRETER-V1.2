@@ -18,11 +18,13 @@ static std::ostringstream gameCommands;
 static const char* GAME_PREFIX = "@GAME\t";
 static const char* PRINT_PREFIX = "@PRINT\t";
 static const char* UI_PREFIX = "@UI\t";
+static const char* CONTROL_PREFIX = "@CONTROL\t";
 
 static float gAxisX = 0.0f, gAxisY = 0.0f;
 static float pointerX = 0.0f, pointerY = 0.0f;
 static bool pointerIsDown = false;
 static bool pointerPressed = false, pointerReleased = false;
+static int gMouseWheel = 0;
 static std::unordered_set<std::string> previousKeys, previousActions;
 
 static std::string escapeField(const std::string& s) {
@@ -42,6 +44,9 @@ static void emitGame(const std::string& command) {
 }
 static void emitUI(const std::string& command) {
     gameCommands << UI_PREFIX << command << "\n";
+}
+static void emitControl(const std::string& command) {
+    gameCommands << CONTROL_PREFIX << command << "\n";
 }
 
 static int capturePrint(lua_State* L) {
@@ -211,6 +216,63 @@ static int inputPointerX(lua_State* L) { lua_pushnumber(L,pointerX); return 1; }
 static int inputPointerY(lua_State* L) { lua_pushnumber(L,pointerY); return 1; }
 static int inputPointerDown(lua_State* L) { lua_pushboolean(L,pointerIsDown); return 1; }
 
+static std::string mouseActionName(const char* button) {
+    std::string b = button ? button : "left";
+    if (b != "left" && b != "right" && b != "middle")
+        b = "left";
+    return "mouse_" + b;
+}
+
+static int controlJoystick(lua_State* L) {
+    emitControl("joystick");
+    lua_createtable(L,0,2);
+    lua_pushnumber(L,gAxisX); lua_setfield(L,-2,"x");
+    lua_pushnumber(L,gAxisY); lua_setfield(L,-2,"y");
+    return 1;
+}
+static int controlDpad(lua_State* L) {
+    lua_createtable(L,0,6);
+    const char* names[]={"up","down","left","right","fly","jump"};
+    for (const char* name : names) {
+        lua_pushboolean(L,tableFlag(L,"__aether_keys",name));
+        lua_setfield(L,-2,name);
+    }
+    return 1;
+}
+static int inputMouseDown(lua_State* L) {
+    const char* button = luaL_optstring(L,1,"left");
+    std::string key = mouseActionName(button);
+    lua_pushboolean(L, tableFlag(L,"__aether_actions",key.c_str()) ||
+                       tableFlag(L,"__aether_keys",key.c_str()));
+    return 1;
+}
+static int inputMousePressed(lua_State* L) {
+    const char* button = luaL_optstring(L,1,"left");
+    std::string key = mouseActionName(button);
+    lua_pushboolean(L, tableFlag(L,"__aether_pressed",key.c_str()));
+    return 1;
+}
+static int inputMouseReleased(lua_State* L) {
+    const char* button = luaL_optstring(L,1,"left");
+    std::string key = mouseActionName(button);
+    lua_pushboolean(L, tableFlag(L,"__aether_released",key.c_str()));
+    return 1;
+}
+static int inputMouseWheel(lua_State* L) {
+    lua_pushinteger(L,gMouseWheel);
+    return 1;
+}
+static int inputOK(lua_State* L) {
+    lua_pushboolean(L, tableFlag(L,"__aether_actions","ok") ||
+                       tableFlag(L,"__aether_keys","ok"));
+    return 1;
+}
+static int inputOpen(lua_State* L) {
+    lua_pushboolean(L, tableFlag(L,"__aether_actions","open") ||
+                       tableFlag(L,"__aether_keys","open"));
+    return 1;
+}
+
 static int uiPanel(lua_State* L) {
     const char* id=luaL_checkstring(L,1);
     double x=luaL_checknumber(L,2), y=luaL_checknumber(L,3);
@@ -271,6 +333,12 @@ static void registerGameApi(lua_State* L) {
     lua_pushcfunction(L,inputPointerX);    lua_setfield(L,-2,"pointerX");
     lua_pushcfunction(L,inputPointerY);    lua_setfield(L,-2,"pointerY");
     lua_pushcfunction(L,inputPointerDown); lua_setfield(L,-2,"pointerDown");
+    lua_pushcfunction(L,inputMouseDown);    lua_setfield(L,-2,"mouseDown");
+    lua_pushcfunction(L,inputMousePressed); lua_setfield(L,-2,"mousePressed");
+    lua_pushcfunction(L,inputMouseReleased);lua_setfield(L,-2,"mouseReleased");
+    lua_pushcfunction(L,inputMouseWheel);   lua_setfield(L,-2,"mouseWheel");
+    lua_pushcfunction(L,inputOK);           lua_setfield(L,-2,"ok");
+    lua_pushcfunction(L,inputOpen);         lua_setfield(L,-2,"open");
     lua_setglobal(L,"input");
 
     lua_newtable(L);
@@ -278,6 +346,14 @@ static void registerGameApi(lua_State* L) {
     lua_pushcfunction(L,uiText);   lua_setfield(L,-2,"text");
     lua_pushcfunction(L,uiButton); lua_setfield(L,-2,"button");
     lua_setglobal(L,"ui");
+
+    // Game-authored touch controls use the same UI hit-testing/input pipeline.
+    lua_newtable(L);
+    lua_pushcfunction(L,uiButton); lua_setfield(L,-2,"button");
+    lua_pushcfunction(L,uiButton); lua_setfield(L,-2,"action");
+    lua_pushcfunction(L,controlJoystick); lua_setfield(L,-2,"joystick");
+    lua_pushcfunction(L,controlDpad); lua_setfield(L,-2,"dpad");
+    lua_setglobal(L,"control");
 }
 
 static void restrictLibraries(lua_State* L) {
@@ -356,6 +432,8 @@ static void applyInput(const std::string& keys, const std::string& actions,
     if (gameState) {
         auto currentKeys=parseCsvSet(keys);
         auto currentActions=parseCsvSet(actions);
+        gMouseWheel = currentActions.count("wheel_up") ? 1 :
+                      (currentActions.count("wheel_down") ? -1 : 0);
         std::unordered_set<std::string> pressed, released;
         for (const auto& key: currentKeys) if (!previousKeys.count(key)) pressed.insert(key);
         for (const auto& key: previousKeys) if (!currentKeys.count(key)) released.insert(key);
@@ -423,7 +501,7 @@ Java_com_aethermine_lua_MainActivity_runLuaGame(JNIEnv* env, jclass, jstring sou
     std::lock_guard<std::mutex> lock(luaMutex);
     if (gameState) { lua_close(gameState); gameState=nullptr; }
     gameOutput.str(""); gameOutput.clear(); gameCommands.str(""); gameCommands.clear();
-    gAxisX=gAxisY=pointerX=pointerY=0; pointerIsDown=false;
+    gAxisX=gAxisY=pointerX=pointerY=0; pointerIsDown=false; gMouseWheel=0;
     pointerPressed=pointerReleased=false;
     previousKeys.clear(); previousActions.clear();
     gameState=luaL_newstate();
