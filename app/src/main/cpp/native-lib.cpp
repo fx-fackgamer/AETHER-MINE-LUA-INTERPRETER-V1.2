@@ -304,6 +304,44 @@ static int shadowEnable(lua_State* L){emit3D(std::string("shadowenable\t")+(lua_
 static int shadowQuality(lua_State* L){std::string q=lua_isnumber(L,1)?std::to_string((int)luaL_checkinteger(L,1)):luaL_optstring(L,1,"medium");emit3D("shadowquality\t"+escapeField(q));return 0;}
 static int skyboxColor(lua_State* L){emit3D("skycolor\t"+escapeField(luaL_checkstring(L,1)));return 0;}
 static int skyboxTexture(lua_State* L){emit3D("skytexture\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+
+// ---------------- Phase 3: GLTF models and animation bridge ----------------
+static int modelLoad(lua_State* L) {
+    const char* id=luaL_checkstring(L,1); const char* url=luaL_checkstring(L,2);
+    if(!id[0] || !url[0]) return luaL_error(L,"model.load requires non-empty id and URL");
+    double x=finiteNumber(L,3,0), y=finiteNumber(L,4,0), z=finiteNumber(L,5,0);
+    double s=finiteNumber(L,6,1);
+    emit3D("modelload\t"+escapeField(id)+"\t"+escapeField(url)+"\t"+
+      std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z)+"\t"+std::to_string(s));
+    return 0;
+}
+static int modelRemove(lua_State* L){emit3D("modelremove\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static int modelTransform(lua_State* L,const char* kind){
+    const char* id=luaL_checkstring(L,1);
+    double x=finiteNumber(L,2,0),y=finiteNumber(L,3,0),z=finiteNumber(L,4,0);
+    emit3D("modeltransform\t"+escapeField(id)+"\t"+kind+"\t"+
+      std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z));return 0;
+}
+static int modelPosition(lua_State* L){return modelTransform(L,"position");}
+static int modelRotation(lua_State* L){return modelTransform(L,"rotation");}
+static int modelScale(lua_State* L){return modelTransform(L,"scale");}
+static int animationPlay(lua_State* L){
+    const char* id=luaL_checkstring(L,1);const char* clip=luaL_checkstring(L,2);
+    int loop=lua_isnoneornil(L,3)?1:lua_toboolean(L,3);
+    emit3D("animationplay\t"+escapeField(id)+"\t"+escapeField(clip)+"\t"+(loop?"1":"0"));return 0;
+}
+static int animationStop(lua_State* L){emit3D("animationstop\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static int animationSpeed(lua_State* L){
+    const char* id=luaL_checkstring(L,1);double speed=finiteNumber(L,2,1);
+    if(speed<0||speed>8)return luaL_error(L,"animation.speed must be 0..8");
+    emit3D("animationspeed\t"+escapeField(id)+"\t"+std::to_string(speed));return 0;
+}
+static int characterLoad(lua_State* L){return modelLoad(L);}
+static int characterState(lua_State* L){
+    const char* id=luaL_checkstring(L,1);const char* state=luaL_checkstring(L,2);
+    emit3D("characterstate\t"+escapeField(id)+"\t"+escapeField(state));return 0;
+}
+
 static void register3DApi(lua_State* L){
  lua_newtable(L);lua_pushcfunction(L,sceneCreate);lua_setfield(L,-2,"create");lua_pushcfunction(L,sceneClear);lua_setfield(L,-2,"clear");lua_pushcfunction(L,sceneBackground);lua_setfield(L,-2,"background");lua_pushcfunction(L,sceneCamera);lua_setfield(L,-2,"camera");lua_setglobal(L,"scene");
  lua_newtable(L);lua_pushcfunction(L,objectCube);lua_setfield(L,-2,"cube");lua_pushcfunction(L,objectSphere);lua_setfield(L,-2,"sphere");lua_pushcfunction(L,objectPlane);lua_setfield(L,-2,"plane");lua_pushcfunction(L,objectPosition);lua_setfield(L,-2,"position");lua_pushcfunction(L,objectRotation);lua_setfield(L,-2,"rotation");lua_pushcfunction(L,objectScale);lua_setfield(L,-2,"scale");lua_pushcfunction(L,objectColor);lua_setfield(L,-2,"color");lua_pushcfunction(L,objectRemove);lua_setfield(L,-2,"remove");lua_setglobal(L,"object");
@@ -311,6 +349,9 @@ static void register3DApi(lua_State* L){
  lua_newtable(L);lua_pushcfunction(L,lightAmbient);lua_setfield(L,-2,"ambient");lua_pushcfunction(L,lightDirectional);lua_setfield(L,-2,"directional");lua_pushcfunction(L,lightPoint);lua_setfield(L,-2,"point");lua_pushcfunction(L,lightRemove);lua_setfield(L,-2,"remove");lua_setglobal(L,"light");
  lua_newtable(L);lua_pushcfunction(L,shadowEnable);lua_setfield(L,-2,"enable");lua_pushcfunction(L,shadowQuality);lua_setfield(L,-2,"quality");lua_setglobal(L,"shadow");
  lua_newtable(L);lua_pushcfunction(L,skyboxColor);lua_setfield(L,-2,"color");lua_pushcfunction(L,skyboxTexture);lua_setfield(L,-2,"texture");lua_setglobal(L,"skybox");
+ lua_newtable(L);lua_pushcfunction(L,modelLoad);lua_setfield(L,-2,"load");lua_pushcfunction(L,modelRemove);lua_setfield(L,-2,"remove");lua_pushcfunction(L,modelPosition);lua_setfield(L,-2,"position");lua_pushcfunction(L,modelRotation);lua_setfield(L,-2,"rotation");lua_pushcfunction(L,modelScale);lua_setfield(L,-2,"scale");lua_setglobal(L,"model");
+ lua_newtable(L);lua_pushcfunction(L,animationPlay);lua_setfield(L,-2,"play");lua_pushcfunction(L,animationStop);lua_setfield(L,-2,"stop");lua_pushcfunction(L,animationSpeed);lua_setfield(L,-2,"speed");lua_setglobal(L,"animation");
+ lua_newtable(L);lua_pushcfunction(L,characterLoad);lua_setfield(L,-2,"load");lua_pushcfunction(L,characterState);lua_setfield(L,-2,"state");lua_setglobal(L,"character");
 }
 static void registerGameApi(lua_State* L) {
     lua_newtable(L);
