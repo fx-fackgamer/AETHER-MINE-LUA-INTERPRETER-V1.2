@@ -148,8 +148,14 @@ function drawGameImage(src,x,y,w,h,crop=null){
  }catch(e){log('IMAGE DRAW ERROR: '+e.message)}
 }
 
-// ---------------- AETHER MINE V3: WebGL 2 Renderer Foundation ----------------
-const threeState={enabled:false,gl:null,program:null,objects:new Map(),camera:{x:0,y:3,z:7,rx:-.25,ry:0,rz:0,fov:60},background:'#172337',meshes:{}};
+
+// ---------------- AETHER MINE V3: WebGL2 Phase 1 + Phase 2 Renderer ----------------
+const threeState={
+ enabled:false,gl:null,program:null,depthProgram:null,skyProgram:null,
+ objects:new Map(),materials:new Map(),lights:{ambient:{color:'#ffffff',intensity:.35},directional:new Map(),point:new Map()},
+ camera:{x:0,y:3,z:7,rx:-.25,ry:0,rz:0,fov:60},background:'#172337',
+ meshes:{},textures:new Map(),skyTexture:null,skyImage:null,shadow:{enabled:true,quality:1024,texture:null,fb:null,size:1024},skyTextureUrl:null
+};
 function hexColor(value){let h=String(value||'#ffffff').replace('#','').trim();if(h.length===3)h=h.split('').map(c=>c+c).join('');let n=parseInt(h.slice(0,6),16);if(!Number.isFinite(n))n=0xffffff;return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1]}
 function matMul(a,b){let o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 function matIdentity(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])}
@@ -159,20 +165,110 @@ function matRotateX(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([
 function matRotateY(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1])}
 function matRotateZ(a){let c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1])}
 function matPerspective(fov,aspect,near,far){let f=1/Math.tan(fov*Math.PI/360),nf=1/(near-far),m=new Float32Array(16);m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;return m}
+function matOrtho(l,r,b,t,n,f){let m=matIdentity();m[0]=2/(r-l);m[5]=2/(t-b);m[10]=-2/(f-n);m[12]=-(r+l)/(r-l);m[13]=-(t+b)/(t-b);m[14]=-(f+n)/(f-n);return m}
 function vecNorm(v){let l=Math.hypot(v[0],v[1],v[2])||1;return v.map(x=>x/l)}
 function matLookAt(eye,target){let z=vecNorm([eye[0]-target[0],eye[1]-target[1],eye[2]-target[2]]),x=vecNorm([z[2],0,-z[0]]);if(Math.hypot(...x)<1e-5)x=[1,0,0];let y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]),-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]),-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]),1])}
-function meshData(type){let p=[],n=[];function tri(a,b,c,normal){for(let v of [a,b,c]){p.push(...v);n.push(...normal)}}
- if(type==='cube'){let faces=[[[ -1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],[0,0,1]],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1],[0,0,-1]],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1],[0,1,0]],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,-1,0]],[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1],[1,0,0]],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,0,0]]];for(let f of faces){let[a,b,c,d,no]=f;tri(a,b,c,no);tri(a,c,d,no)}}
- else if(type==='plane'){let no=[0,1,0],a=[-1,0,-1],b=[1,0,-1],c=[1,0,1],d=[-1,0,1];tri(a,c,b,no);tri(a,d,c,no)}
- else {let lat=16,lon=24;for(let i=0;i<lat;i++){let t1=i*Math.PI/lat,t2=(i+1)*Math.PI/lat;for(let j=0;j<lon;j++){let p1=j*2*Math.PI/lon,p2=(j+1)*2*Math.PI/lon;let v=(t,ph)=>[Math.sin(t)*Math.cos(ph),Math.cos(t),Math.sin(t)*Math.sin(ph)];let a=v(t1,p1),b=v(t2,p1),c=v(t2,p2),d=v(t1,p2);tri(a,c,b,a);tri(a,d,c,a)}}}
- return{positions:new Float32Array(p),normals:new Float32Array(n),count:p.length/3}}
+function meshData(type){let p=[],n=[],uv=[];function tri(a,b,c,normal,ta=[0,0],tb=[1,0],tc=[1,1]){for(let [v,t] of [[a,ta],[b,tb],[c,tc]]){p.push(...v);n.push(...normal);uv.push(...t)}}
+ if(type==='cube'){let faces=[[[ -1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],[0,0,1]],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1],[0,0,-1]],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1],[0,1,0]],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,-1,0]],[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1],[1,0,0]],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,0,0]]];for(let f of faces){let[a,b,c,d,no]=f;tri(a,b,c,no,[0,0],[1,0],[1,1]);tri(a,c,d,no,[0,0],[1,1],[0,1])}}
+ else if(type==='plane'){let no=[0,1,0],a=[-1,0,-1],b=[1,0,-1],c=[1,0,1],d=[-1,0,1];tri(a,c,b,no,[0,0],[1,1],[1,0]);tri(a,d,c,no,[0,0],[0,1],[1,1])}
+ else {let lat=20,lon=28;for(let i=0;i<lat;i++){let t1=i*Math.PI/lat,t2=(i+1)*Math.PI/lat;for(let j=0;j<lon;j++){let p1=j*2*Math.PI/lon,p2=(j+1)*2*Math.PI/lon;let v=(t,ph)=>[Math.sin(t)*Math.cos(ph),Math.cos(t),Math.sin(t)*Math.sin(ph)];let a=v(t1,p1),b=v(t2,p1),c=v(t2,p2),d=v(t1,p2);tri(a,c,b,a,[j/lon,(i+1)/lat],[(j+1)/lon,(i+1)/lat],[(j+1)/lon,i/lat]);tri(a,d,c,a,[j/lon,i/lat],[j/lon,(i+1)/lat],[(j+1)/lon,(i+1)/lat])}}}
+ return{positions:new Float32Array(p),normals:new Float32Array(n),uvs:new Float32Array(uv),count:p.length/3}}
 function compileShader(gl,type,source){let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh)||'WebGL shader compile failed');return sh}
-function init3D(){if(threeState.gl)return true;let gl=canvas3D.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){log('3D ERROR: এই Android WebView-এ WebGL 2 পাওয়া যায়নি।');return false}
- const vs=`#version 300 es\nin vec3 aPosition;in vec3 aNormal;uniform mat4 uMVP;uniform mat4 uModel;out vec3 vNormal;void main(){gl_Position=uMVP*vec4(aPosition,1.0);vNormal=mat3(uModel)*aNormal;}`;
- const fs=`#version 300 es\nprecision highp float;in vec3 vNormal;uniform vec4 uColor;out vec4 outColor;void main(){vec3 N=normalize(vNormal);vec3 L=normalize(vec3(-0.45,0.85,0.55));float diffuse=max(dot(N,L),0.0);float light=0.34+0.66*diffuse;outColor=vec4(uColor.rgb*light,uColor.a);}`;
- try{let pr=gl.createProgram();gl.attachShader(pr,compileShader(gl,gl.VERTEX_SHADER,vs));gl.attachShader(pr,compileShader(gl,gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));threeState.gl=gl;threeState.program=pr;threeState.locations={pos:gl.getAttribLocation(pr,'aPosition'),normal:gl.getAttribLocation(pr,'aNormal'),mvp:gl.getUniformLocation(pr,'uMVP'),model:gl.getUniformLocation(pr,'uModel'),color:gl.getUniformLocation(pr,'uColor')};gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);for(let t of ['cube','sphere','plane']){let d=meshData(t),vao=gl.createVertexArray();gl.bindVertexArray(vao);let pb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,d.positions,gl.STATIC_DRAW);gl.enableVertexAttribArray(threeState.locations.pos);gl.vertexAttribPointer(threeState.locations.pos,3,gl.FLOAT,false,0,0);let nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,d.normals,gl.STATIC_DRAW);gl.enableVertexAttribArray(threeState.locations.normal);gl.vertexAttribPointer(threeState.locations.normal,3,gl.FLOAT,false,0,0);threeState.meshes[t]={vao,count:d.count}}gl.bindVertexArray(null);return true}catch(e){log('3D INIT ERROR: '+e.message);threeState.gl=null;return false}}
-function render3D(){if(!threeState.enabled||!init3D())return;let gl=threeState.gl,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas3D.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas3D.clientHeight*dpr));if(canvas3D.width!==w||canvas3D.height!==h){canvas3D.width=w;canvas3D.height=h}gl.viewport(0,0,w,h);let bg=hexColor(threeState.background);gl.clearColor(bg[0],bg[1],bg[2],bg[3]);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(threeState.program);let c=threeState.camera,pitch=c.rx,yaw=c.ry,forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)],target=[c.x+forward[0],c.y+forward[1],c.z+forward[2]],view=matLookAt([c.x,c.y,c.z],target),proj=matPerspective(c.fov,w/h,.1,1000),vp=matMul(proj,view);for(let o of threeState.objects.values()){let model=matMul(matMul(matMul(matMul(matTranslate(o.x,o.y,o.z),matRotateZ(o.rz)),matRotateY(o.ry)),matRotateX(o.rx)),matScale(o.sx,o.sy,o.sz)),mvp=matMul(vp,model),mesh=threeState.meshes[o.type];if(!mesh)continue;gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(threeState.locations.mvp,false,mvp);gl.uniformMatrix4fv(threeState.locations.model,false,model);gl.uniform4fv(threeState.locations.color,hexColor(o.color));gl.drawArrays(gl.TRIANGLES,0,mesh.count)}gl.bindVertexArray(null)}
-function parse3D(row){let a=row.slice(4).split('\t').map(decode),cmd=a[0],n=i=>Number(a[i]||0);if(cmd==='mode'){threeState.enabled=a[1]==='3d';canvas3D.style.display=threeState.enabled?'block':'none';if(threeState.enabled&&!init3D())threeState.enabled=false}else if(cmd==='clear'){threeState.objects.clear()}else if(cmd==='background'){threeState.background=a[1]||'#172337'}else if(cmd==='camera'){threeState.camera={x:n(1),y:n(2),z:n(3),rx:n(4),ry:n(5),rz:n(6),fov:n(7)||60}}else if(cmd==='object'){let id=a[2],old=threeState.objects.get(id)||{rx:0,ry:0,rz:0};threeState.objects.set(id,{...old,type:a[1],x:n(3),y:n(4),z:n(5),sx:n(6),sy:n(7),sz:n(8),color:a[9]||'#64a8ff'})}else if(cmd==='transform'){let o=threeState.objects.get(a[1]);if(o){let k=a[2],x=n(3),y=n(4),z=n(5);if(k==='position'){o.x=x;o.y=y;o.z=z}else if(k==='rotation'){o.rx=x;o.ry=y;o.rz=z}else if(k==='scale'){o.sx=x;o.sy=y;o.sz=z}}}else if(cmd==='color'){let o=threeState.objects.get(a[1]);if(o)o.color=a[2]}else if(cmd==='remove')threeState.objects.delete(a[1])}
+function linkProgram(gl,vs,fs){let p=gl.createProgram();gl.attachShader(p,compileShader(gl,gl.VERTEX_SHADER,vs));gl.attachShader(p,compileShader(gl,gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p)||'WebGL program link failed');return p}
+function makeMesh(gl,type,locations){let d=meshData(type),vao=gl.createVertexArray();gl.bindVertexArray(vao);for(let [name,data,size] of [['aPosition',d.positions,3],['aNormal',d.normals,3],['aUV',d.uvs,2]]){let loc=locations[name];if(loc<0)continue;let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0)}gl.bindVertexArray(null);return{vao,count:d.count}}
+function initShadowTarget(){
+ let gl=threeState.gl,s=threeState.shadow.size;if(threeState.shadow.fb&&threeState.shadow.targetSize===s)return;
+ if(threeState.shadow.fb)gl.deleteFramebuffer(threeState.shadow.fb);if(threeState.shadow.texture)gl.deleteTexture(threeState.shadow.texture);
+ let tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,s,s,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ let fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,tex,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);let ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ if(!ok){gl.deleteFramebuffer(fb);gl.deleteTexture(tex);threeState.shadow.enabled=false;log('3D WARNING: Shadow depth target unavailable; shadows disabled.');return}
+ threeState.shadow.texture=tex;threeState.shadow.fb=fb;threeState.shadow.targetSize=s;
+}
+function init3D(){
+ if(threeState.gl)return true;let gl=canvas3D.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){log('3D ERROR: এই Android WebView-এ WebGL 2 পাওয়া যায়নি।');return false}
+ const vs=`#version 300 es
+ in vec3 aPosition;in vec3 aNormal;in vec2 aUV;uniform mat4 uMVP;uniform mat4 uModel;uniform mat4 uLightVP;out vec3 vNormal;out vec3 vWorld;out vec2 vUV;out vec4 vShadow;
+ void main(){vec4 world=uModel*vec4(aPosition,1.0);gl_Position=uMVP*vec4(aPosition,1.0);vWorld=world.xyz;vNormal=normalize(mat3(uModel)*aNormal);vUV=aUV;vShadow=uLightVP*world;}`;
+ const fs=`#version 300 es
+ precision highp float;in vec3 vNormal;in vec3 vWorld;in vec2 vUV;in vec4 vShadow;uniform vec4 uColor;uniform sampler2D uTexture;uniform sampler2D uShadowMap;uniform bool uHasTexture;uniform bool uUseShadow;uniform vec3 uAmbient;uniform vec3 uDirColor;uniform vec3 uDirVector;uniform float uDirIntensity;uniform int uPointCount;uniform vec3 uPointPos[4];uniform vec3 uPointColor[4];uniform float uPointIntensity[4];uniform float uRoughness;uniform float uMetalness;out vec4 outColor;
+ float shadowAmount(){if(!uUseShadow||vShadow.w<=0.0)return 0.0;vec3 p=vShadow.xyz/vShadow.w*.5+.5;if(p.z>1.0||p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0)return 0.0;float bias=max(0.0015*(1.0-dot(normalize(vNormal),normalize(-uDirVector))),0.00035);vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float s=0.0;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float d=texture(uShadowMap,p.xy+vec2(float(x),float(y))*texel).r;s+=p.z-bias>d?1.0:0.0;}return s/9.0;}
+ void main(){vec4 base=uColor;if(uHasTexture)base*=texture(uTexture,vUV);vec3 N=normalize(vNormal);vec3 V=normalize(-vWorld);vec3 L=normalize(-uDirVector);float nd=max(dot(N,L),0.0);float sh=shadowAmount();vec3 lit=uAmbient+uDirColor*uDirIntensity*nd*(1.0-sh*.78);for(int i=0;i<4;i++){if(i>=uPointCount)break;vec3 delta=uPointPos[i]-vWorld;float dist=max(length(delta),0.001);float diff=max(dot(N,normalize(delta)),0.0);float att=1.0/(1.0+0.09*dist+0.032*dist*dist);lit+=uPointColor[i]*uPointIntensity[i]*diff*att;}float rough=clamp(uRoughness,.04,1.0);float spec=pow(max(dot(reflect(-L,N),V),0.0),mix(96.0,4.0,rough));vec3 finalColor=base.rgb*lit+mix(vec3(.04),base.rgb,uMetalness)*spec*.18;outColor=vec4(finalColor,base.a);}`;
+ const dvs=`#version 300 es\nin vec3 aPosition;uniform mat4 uLightMVP;void main(){gl_Position=uLightMVP*vec4(aPosition,1.0);}`;
+ const dfs=`#version 300 es\nprecision highp float;void main(){}`;
+ const svs=`#version 300 es\nin vec3 aPosition;uniform mat4 uProj;uniform mat4 uViewRot;out vec3 vDir;void main(){vDir=aPosition;gl_Position=uProj*uViewRot*vec4(aPosition*400.0,1.0);gl_Position.z=gl_Position.w;}`;
+ const sfs=`#version 300 es\nprecision highp float;in vec3 vDir;uniform vec4 uSkyColor;uniform sampler2D uSkyTexture;uniform bool uHasSkyTexture;out vec4 outColor;void main(){if(uHasSkyTexture){vec3 d=normalize(vDir);vec2 uv=vec2(atan(d.z,d.x)/(6.2831853)+.5,asin(clamp(d.y,-1.0,1.0))/3.14159265+.5);outColor=texture(uSkyTexture,uv);}else outColor=uSkyColor;}`;
+ try{
+  let pr=linkProgram(gl,vs,fs),dp=linkProgram(gl,dvs,dfs),sp=linkProgram(gl,svs,sfs);
+  threeState.gl=gl;threeState.program=pr;threeState.depthProgram=dp;threeState.skyProgram=sp;
+  let loc={aPosition:gl.getAttribLocation(pr,'aPosition'),aNormal:gl.getAttribLocation(pr,'aNormal'),aUV:gl.getAttribLocation(pr,'aUV')};
+  threeState.locations={pos:loc.aPosition,normal:loc.aNormal,uv:loc.aUV,mvp:gl.getUniformLocation(pr,'uMVP'),model:gl.getUniformLocation(pr,'uModel'),lightVP:gl.getUniformLocation(pr,'uLightVP'),color:gl.getUniformLocation(pr,'uColor'),tex:gl.getUniformLocation(pr,'uTexture'),hasTex:gl.getUniformLocation(pr,'uHasTexture'),shadow:gl.getUniformLocation(pr,'uShadowMap'),useShadow:gl.getUniformLocation(pr,'uUseShadow'),ambient:gl.getUniformLocation(pr,'uAmbient'),dirColor:gl.getUniformLocation(pr,'uDirColor'),dirVector:gl.getUniformLocation(pr,'uDirVector'),dirIntensity:gl.getUniformLocation(pr,'uDirIntensity'),pointCount:gl.getUniformLocation(pr,'uPointCount'),pointPos:gl.getUniformLocation(pr,'uPointPos[0]'),pointColor:gl.getUniformLocation(pr,'uPointColor[0]'),pointIntensity:gl.getUniformLocation(pr,'uPointIntensity[0]'),roughness:gl.getUniformLocation(pr,'uRoughness'),metalness:gl.getUniformLocation(pr,'uMetalness')};
+  threeState.depthLocations={pos:gl.getAttribLocation(dp,'aPosition'),lightMVP:gl.getUniformLocation(dp,'uLightMVP')};
+  threeState.skyLocations={pos:gl.getAttribLocation(sp,'aPosition'),proj:gl.getUniformLocation(sp,'uProj'),view:gl.getUniformLocation(sp,'uViewRot'),color:gl.getUniformLocation(sp,'uSkyColor'),tex:gl.getUniformLocation(sp,'uSkyTexture'),has:gl.getUniformLocation(sp,'uHasSkyTexture')};
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+  for(let t of ['cube','sphere','plane'])threeState.meshes[t]=makeMesh(gl,t,loc);
+  threeState.skyMesh=makeMesh(gl,'sphere',{aPosition:threeState.skyLocations.pos,aNormal:-1,aUV:-1});
+  initShadowTarget();return true;
+ }catch(e){log('3D INIT ERROR: '+e.message);threeState.gl=null;return false}
+}
+function loadTexture(url){
+ let gl=threeState.gl;if(!url)return null;let cached=threeState.textures.get(url);if(cached)return cached;
+ let tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+ let rec={texture:tex,ready:false};threeState.textures.set(url,rec);let img=new Image();img.crossOrigin='anonymous';img.onload=()=>{try{gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);rec.ready=true}catch(e){log('TEXTURE UPLOAD ERROR: '+e.message)}};img.onerror=()=>log('TEXTURE LOAD ERROR: '+url);img.src=url;return rec;
+}
+function getLightMatrix(){
+ let dirs=[...threeState.lights.directional.values()],d=dirs[0]||{x:-.45,y:.85,z:.55};let dir=vecNorm([d.x,d.y,d.z]),center=[0,0,0],eye=[center[0]+dir[0]*18,center[1]+dir[1]*18,center[2]+dir[2]*18],view=matLookAt(eye,center),proj=matOrtho(-13,13,-13,13,.1,55);return matMul(proj,view);
+}
+function drawShadowPass(lightVP){
+ let gl=threeState.gl;if(!threeState.shadow.enabled||!threeState.shadow.fb)return;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,threeState.shadow.fb);gl.viewport(0,0,threeState.shadow.size,threeState.shadow.size);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(threeState.depthProgram);
+ for(let o of threeState.objects.values()){let model=matMul(matMul(matMul(matMul(matTranslate(o.x,o.y,o.z),matRotateZ(o.rz)),matRotateY(o.ry)),matRotateX(o.rx)),matScale(o.sx,o.sy,o.sz));gl.bindVertexArray(threeState.meshes[o.type].vao);gl.uniformMatrix4fv(threeState.depthLocations.lightMVP,false,matMul(lightVP,model));gl.drawArrays(gl.TRIANGLES,0,threeState.meshes[o.type].count)}
+ gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+function renderSky(proj,view){
+ let gl=threeState.gl;if(!threeState.skyMesh)return;let vr=new Float32Array(view);vr[12]=vr[13]=vr[14]=0;gl.depthFunc(gl.LEQUAL);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.useProgram(threeState.skyProgram);gl.bindVertexArray(threeState.skyMesh.vao);gl.uniformMatrix4fv(threeState.skyLocations.proj,false,proj);gl.uniformMatrix4fv(threeState.skyLocations.view,false,vr);gl.uniform4fv(threeState.skyLocations.color,hexColor(threeState.skyColor||threeState.background));if(threeState.skyTextureUrl&&!threeState.skyTexture)threeState.skyTexture=loadTexture(threeState.skyTextureUrl);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,threeState.skyTexture?.texture||null);gl.uniform1i(threeState.skyLocations.tex,0);gl.uniform1i(threeState.skyLocations.has,threeState.skyTexture?.ready?1:0);gl.drawArrays(gl.TRIANGLES,0,threeState.skyMesh.count);gl.bindVertexArray(null);gl.depthMask(true);gl.depthFunc(gl.LESS);gl.enable(gl.CULL_FACE);
+}
+function render3D(){
+ if(!threeState.enabled||!init3D())return;let gl=threeState.gl,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas3D.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas3D.clientHeight*dpr));if(canvas3D.width!==w||canvas3D.height!==h){canvas3D.width=w;canvas3D.height=h}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);let bg=hexColor(threeState.background);gl.clearColor(bg[0],bg[1],bg[2],bg[3]);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ let c=threeState.camera,pitch=c.rx,yaw=c.ry,forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)],target=[c.x+forward[0],c.y+forward[1],c.z+forward[2]],view=matLookAt([c.x,c.y,c.z],target),proj=matPerspective(c.fov,w/h,.1,1000),vp=matMul(proj,view),lightVP=getLightMatrix();
+ if(threeState.shadow.enabled)drawShadowPass(lightVP);
+ renderSky(proj,view);
+ gl.viewport(0,0,w,h);gl.useProgram(threeState.program);let amb=threeState.lights.ambient,ac=hexColor(amb.color),dirs=[...threeState.lights.directional.values()],dir=dirs[0]||{x:-.45,y:.85,z:.55,color:'#ffffff',intensity:.9},dc=hexColor(dir.color);
+ gl.uniform3f(threeState.locations.ambient,ac[0]*amb.intensity,ac[1]*amb.intensity,ac[2]*amb.intensity);gl.uniform3f(threeState.locations.dirColor,dc[0],dc[1],dc[2]);gl.uniform3f(threeState.locations.dirVector,dir.x,dir.y,dir.z);gl.uniform1f(threeState.locations.dirIntensity,dir.intensity);
+ let pts=[...threeState.lights.point.values()].slice(0,4),pp=[],pc=[],pi=[];for(let q of pts){pp.push(q.x,q.y,q.z);let cc=hexColor(q.color);pc.push(cc[0],cc[1],cc[2]);pi.push(q.intensity)}while(pp.length<12)pp.push(0);while(pc.length<12)pc.push(0);while(pi.length<4)pi.push(0);gl.uniform1i(threeState.locations.pointCount,pts.length);gl.uniform3fv(threeState.locations.pointPos,pp);gl.uniform3fv(threeState.locations.pointColor,pc);gl.uniform1fv(threeState.locations.pointIntensity,pi);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,threeState.shadow.texture);gl.uniform1i(threeState.locations.shadow,1);gl.uniform1i(threeState.locations.useShadow,threeState.shadow.enabled&&!!threeState.shadow.texture?1:0);
+ gl.uniformMatrix4fv(threeState.locations.lightVP,false,lightVP);
+ for(let o of threeState.objects.values()){
+  let model=matMul(matMul(matMul(matMul(matTranslate(o.x,o.y,o.z),matRotateZ(o.rz)),matRotateY(o.ry)),matRotateX(o.rx)),matScale(o.sx,o.sy,o.sz)),mvp=matMul(vp,model),mesh=threeState.meshes[o.type];if(!mesh)continue;
+  let mat=threeState.materials.get(o.material)||{},color=mat.color||o.color,tex=mat.texture?loadTexture(mat.texture):null;
+  gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(threeState.locations.mvp,false,mvp);gl.uniformMatrix4fv(threeState.locations.model,false,model);gl.uniform4fv(threeState.locations.color,hexColor(color));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.texture||null);gl.uniform1i(threeState.locations.tex,0);gl.uniform1i(threeState.locations.hasTex,tex?.ready?1:0);gl.uniform1f(threeState.locations.roughness,Number(mat.roughness??.65));gl.uniform1f(threeState.locations.metalness,Number(mat.metalness??0));gl.drawArrays(gl.TRIANGLES,0,mesh.count)
+ }
+ gl.bindVertexArray(null);
+}
+function parse3D(row){
+ let a=row.slice(4).split('\t').map(decode),cmd=a[0],n=i=>Number(a[i]||0),id=a[1];
+ if(cmd==='mode'){threeState.enabled=a[1]==='3d';canvas3D.style.display=threeState.enabled?'block':'none';if(threeState.enabled&&!init3D())threeState.enabled=false}
+ else if(cmd==='clear'){threeState.objects.clear();threeState.materials.clear();threeState.lights.directional.clear();threeState.lights.point.clear()}
+ else if(cmd==='background'){threeState.background=a[1]||'#172337'}
+ else if(cmd==='camera'){threeState.camera={x:n(1),y:n(2),z:n(3),rx:n(4),ry:n(5),rz:n(6),fov:n(7)||60}}
+ else if(cmd==='object'){let oid=a[2],old=threeState.objects.get(oid)||{rx:0,ry:0,rz:0,material:null};threeState.objects.set(oid,{...old,type:a[1],x:n(3),y:n(4),z:n(5),sx:n(6),sy:n(7),sz:n(8),color:a[9]||'#64a8ff'})}
+ else if(cmd==='transform'){let o=threeState.objects.get(a[1]);if(o){let k=a[2],x=n(3),y=n(4),z=n(5);if(k==='position'){o.x=x;o.y=y;o.z=z}else if(k==='rotation'){o.rx=x;o.ry=y;o.rz=z}else if(k==='scale'){o.sx=x;o.sy=y;o.sz=z}}}
+ else if(cmd==='color'){let o=threeState.objects.get(a[1]);if(o)o.color=a[2]}
+ else if(cmd==='remove')threeState.objects.delete(a[1])
+ else if(cmd==='matcreate')threeState.materials.set(id,{color:a[2]||'#ffffff',roughness:.65,metalness:0,texture:null})
+ else if(cmd==='matassign'){let o=threeState.objects.get(id);if(o)o.material=a[2]}
+ else if(cmd==='matset'){let m=threeState.materials.get(id);if(m){let v=a[3];m[a[2]]=(['roughness','metalness','opacity'].includes(a[2])?Number(v):v)}}
+ else if(cmd==='mattexture'){let m=threeState.materials.get(id);if(m)m.texture=a[2]}
+ else if(cmd==='matcolor'){let m=threeState.materials.get(id);if(m)m.color=a[2]}
+ else if(cmd==='lightambient')threeState.lights.ambient={color:a[1]||'#ffffff',intensity:n(2)}
+ else if(cmd==='lightdirectional')threeState.lights.directional.set(id,{x:n(2),y:n(3),z:n(4),color:a[5]||'#ffffff',intensity:n(6)})
+ else if(cmd==='lightpoint')threeState.lights.point.set(id,{x:n(2),y:n(3),z:n(4),color:a[5]||'#ffffff',intensity:n(6)})
+ else if(cmd==='lightremove'){threeState.lights.directional.delete(id);threeState.lights.point.delete(id)}
+ else if(cmd==='shadowenable')threeState.shadow.enabled=a[1]==='1'
+ else if(cmd==='shadowquality'){let q=String(a[1]).toLowerCase(),size=Number(q);threeState.shadow.size=Number.isFinite(size)?Math.max(256,Math.min(2048,size)):(q==='low'?512:q==='high'?2048:1024);if(threeState.gl)initShadowTarget()}
+ else if(cmd==='skycolor'){threeState.skyColor=a[1]||'#172337';threeState.background=threeState.skyColor}
+ else if(cmd==='skytexture'){threeState.skyTextureUrl=a[1];threeState.skyTexture=null}
+}
 
 function parse(raw){
  if(!raw)return;
