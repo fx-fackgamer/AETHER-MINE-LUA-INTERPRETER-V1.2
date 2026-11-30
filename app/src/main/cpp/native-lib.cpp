@@ -244,6 +244,74 @@ static int uiButton(lua_State* L) {
     return 1;
 }
 
+
+static const char* THREE_PREFIX = "@3D\t";
+static void emit3D(const std::string& command) { gameCommands << THREE_PREFIX << command << "\n"; }
+static double finiteNumber(lua_State* L, int index, double fallback=0.0) {
+    double v=luaL_optnumber(L,index,fallback);
+    if (!std::isfinite(v)) luaL_error(L,"3D API values must be finite numbers");
+    return v;
+}
+static std::string optString(lua_State* L,int index,const char* fallback) {
+    const char* s=luaL_optstring(L,index,fallback); return escapeField(s?s:"");
+}
+static int sceneCreate(lua_State* L){emit3D("mode\t3d");return 0;}
+static int sceneClear(lua_State* L){emit3D("clear");return 0;}
+static int sceneBackground(lua_State* L){emit3D("background\t"+optString(L,1,"#172337"));return 0;}
+static int sceneCamera(lua_State* L){
+ double x=finiteNumber(L,1,0),y=finiteNumber(L,2,3),z=finiteNumber(L,3,7);
+ double rx=finiteNumber(L,4,-.25),ry=finiteNumber(L,5,0),rz=finiteNumber(L,6,0),f=finiteNumber(L,7,60);
+ if(f<15||f>120)return luaL_error(L,"scene.camera FOV must be 15..120");
+ emit3D("camera\t"+std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z)+"\t"+std::to_string(rx)+"\t"+std::to_string(ry)+"\t"+std::to_string(rz)+"\t"+std::to_string(f));return 0;
+}
+static int objectPrimitive(lua_State* L,const char* type){
+ const char* id=luaL_checkstring(L,1);if(!id[0])return luaL_error(L,"3D object id cannot be empty");
+ double x=finiteNumber(L,2,0),y=finiteNumber(L,3,0),z=finiteNumber(L,4,0),sx=finiteNumber(L,5,1),sy=finiteNumber(L,6,1),sz=finiteNumber(L,7,1);
+ const char* color=luaL_optstring(L,8,"#64a8ff");
+ emit3D("object\t"+std::string(type)+"\t"+escapeField(id)+"\t"+std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z)+"\t"+std::to_string(sx)+"\t"+std::to_string(sy)+"\t"+std::to_string(sz)+"\t"+escapeField(color));return 0;
+}
+static int objectCube(lua_State* L){return objectPrimitive(L,"cube");}
+static int objectSphere(lua_State* L){return objectPrimitive(L,"sphere");}
+static int objectPlane(lua_State* L){return objectPrimitive(L,"plane");}
+static int objectTransform(lua_State* L,const char* kind){
+ const char* id=luaL_checkstring(L,1);double x=finiteNumber(L,2,0),y=finiteNumber(L,3,0),z=finiteNumber(L,4,0);
+ emit3D("transform\t"+escapeField(id)+"\t"+kind+"\t"+std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z));return 0;
+}
+static int objectPosition(lua_State* L){return objectTransform(L,"position");}
+static int objectRotation(lua_State* L){return objectTransform(L,"rotation");}
+static int objectScale(lua_State* L){return objectTransform(L,"scale");}
+static int objectColor(lua_State* L){emit3D("color\t"+escapeField(luaL_checkstring(L,1))+"\t"+escapeField(luaL_checkstring(L,2)));return 0;}
+static int objectRemove(lua_State* L){emit3D("remove\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static int materialCreate(lua_State* L){emit3D("matcreate\t"+escapeField(luaL_checkstring(L,1))+"\t"+optString(L,2,"#ffffff"));return 0;}
+static int materialSet(lua_State* L){
+ const char* a=luaL_checkstring(L,1);const char* b=luaL_checkstring(L,2);
+ if(lua_gettop(L)==2)emit3D("matassign\t"+escapeField(a)+"\t"+escapeField(b));
+ else{const char* v=luaL_tolstring(L,3,nullptr);std::string val=v?v:"";lua_pop(L,1);emit3D("matset\t"+escapeField(a)+"\t"+escapeField(b)+"\t"+escapeField(val));}return 0;
+}
+static int materialTexture(lua_State* L){emit3D("mattexture\t"+escapeField(luaL_checkstring(L,1))+"\t"+escapeField(luaL_checkstring(L,2)));return 0;}
+static int materialColor(lua_State* L){emit3D("matcolor\t"+escapeField(luaL_checkstring(L,1))+"\t"+escapeField(luaL_checkstring(L,2)));return 0;}
+static int lightAmbient(lua_State* L){emit3D("lightambient\t"+optString(L,1,"#ffffff")+"\t"+std::to_string(finiteNumber(L,2,.35)));return 0;}
+static int lightDirectional(lua_State* L){
+ const char* id=luaL_checkstring(L,1);double x=finiteNumber(L,2,-.45),y=finiteNumber(L,3,.85),z=finiteNumber(L,4,.55),i=finiteNumber(L,6,.9);const char* c=luaL_optstring(L,5,"#ffffff");
+ emit3D("lightdirectional\t"+escapeField(id)+"\t"+std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z)+"\t"+escapeField(c)+"\t"+std::to_string(i));return 0;
+}
+static int lightPoint(lua_State* L){
+ const char* id=luaL_checkstring(L,1);double x=finiteNumber(L,2,0),y=finiteNumber(L,3,2),z=finiteNumber(L,4,0),i=finiteNumber(L,6,1);const char* c=luaL_optstring(L,5,"#ffffff");
+ emit3D("lightpoint\t"+escapeField(id)+"\t"+std::to_string(x)+"\t"+std::to_string(y)+"\t"+std::to_string(z)+"\t"+escapeField(c)+"\t"+std::to_string(i));return 0;
+}
+static int lightRemove(lua_State* L){emit3D("lightremove\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static int shadowEnable(lua_State* L){emit3D(std::string("shadowenable\t")+(lua_toboolean(L,1)?"1":"0"));return 0;}
+static int shadowQuality(lua_State* L){std::string q=lua_isnumber(L,1)?std::to_string((int)luaL_checkinteger(L,1)):luaL_optstring(L,1,"medium");emit3D("shadowquality\t"+escapeField(q));return 0;}
+static int skyboxColor(lua_State* L){emit3D("skycolor\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static int skyboxTexture(lua_State* L){emit3D("skytexture\t"+escapeField(luaL_checkstring(L,1)));return 0;}
+static void register3DApi(lua_State* L){
+ lua_newtable(L);lua_pushcfunction(L,sceneCreate);lua_setfield(L,-2,"create");lua_pushcfunction(L,sceneClear);lua_setfield(L,-2,"clear");lua_pushcfunction(L,sceneBackground);lua_setfield(L,-2,"background");lua_pushcfunction(L,sceneCamera);lua_setfield(L,-2,"camera");lua_setglobal(L,"scene");
+ lua_newtable(L);lua_pushcfunction(L,objectCube);lua_setfield(L,-2,"cube");lua_pushcfunction(L,objectSphere);lua_setfield(L,-2,"sphere");lua_pushcfunction(L,objectPlane);lua_setfield(L,-2,"plane");lua_pushcfunction(L,objectPosition);lua_setfield(L,-2,"position");lua_pushcfunction(L,objectRotation);lua_setfield(L,-2,"rotation");lua_pushcfunction(L,objectScale);lua_setfield(L,-2,"scale");lua_pushcfunction(L,objectColor);lua_setfield(L,-2,"color");lua_pushcfunction(L,objectRemove);lua_setfield(L,-2,"remove");lua_setglobal(L,"object");
+ lua_newtable(L);lua_pushcfunction(L,materialCreate);lua_setfield(L,-2,"create");lua_pushcfunction(L,materialSet);lua_setfield(L,-2,"set");lua_pushcfunction(L,materialTexture);lua_setfield(L,-2,"texture");lua_pushcfunction(L,materialColor);lua_setfield(L,-2,"color");lua_setglobal(L,"material");
+ lua_newtable(L);lua_pushcfunction(L,lightAmbient);lua_setfield(L,-2,"ambient");lua_pushcfunction(L,lightDirectional);lua_setfield(L,-2,"directional");lua_pushcfunction(L,lightPoint);lua_setfield(L,-2,"point");lua_pushcfunction(L,lightRemove);lua_setfield(L,-2,"remove");lua_setglobal(L,"light");
+ lua_newtable(L);lua_pushcfunction(L,shadowEnable);lua_setfield(L,-2,"enable");lua_pushcfunction(L,shadowQuality);lua_setfield(L,-2,"quality");lua_setglobal(L,"shadow");
+ lua_newtable(L);lua_pushcfunction(L,skyboxColor);lua_setfield(L,-2,"color");lua_pushcfunction(L,skyboxTexture);lua_setfield(L,-2,"texture");lua_setglobal(L,"skybox");
+}
 static void registerGameApi(lua_State* L) {
     lua_newtable(L);
     lua_pushcfunction(L,gameCreate);     lua_setfield(L,-2,"create");
@@ -278,6 +346,7 @@ static void registerGameApi(lua_State* L) {
     lua_pushcfunction(L,uiText);   lua_setfield(L,-2,"text");
     lua_pushcfunction(L,uiButton); lua_setfield(L,-2,"button");
     lua_setglobal(L,"ui");
+    register3DApi(L);
 }
 
 static void restrictLibraries(lua_State* L) {
