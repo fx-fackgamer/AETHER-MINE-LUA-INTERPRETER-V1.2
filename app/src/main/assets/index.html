@@ -152,7 +152,7 @@ function drawGameImage(src,x,y,w,h,crop=null){
 // ---------------- AETHER MINE V3: WebGL2 Phase 1 + Phase 2 Renderer ----------------
 const threeState={
  enabled:false,gl:null,program:null,depthProgram:null,skyProgram:null,
- objects:new Map(),materials:new Map(),lights:{ambient:{color:'#ffffff',intensity:.35},directional:new Map(),point:new Map()},
+ objects:new Map(),models:new Map(),pendingAnimations:new Map(),pendingModelTransforms:new Map(),materials:new Map(),lights:{ambient:{color:'#ffffff',intensity:.35},directional:new Map(),point:new Map()},
  camera:{x:0,y:3,z:7,rx:-.25,ry:0,rz:0,fov:60},background:'#172337',
  meshes:{},textures:new Map(),skyTexture:null,skyImage:null,shadow:{enabled:true,quality:1024,texture:null,fb:null,size:1024},skyTextureUrl:null
 };
@@ -222,6 +222,7 @@ function drawShadowPass(lightVP){
  let gl=threeState.gl;if(!threeState.shadow.enabled||!threeState.shadow.fb)return;
  gl.bindFramebuffer(gl.FRAMEBUFFER,threeState.shadow.fb);gl.viewport(0,0,threeState.shadow.size,threeState.shadow.size);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(threeState.depthProgram);
  for(let o of threeState.objects.values()){let model=matMul(matMul(matMul(matMul(matTranslate(o.x,o.y,o.z),matRotateZ(o.rz)),matRotateY(o.ry)),matRotateX(o.rx)),matScale(o.sx,o.sy,o.sz));gl.bindVertexArray(threeState.meshes[o.type].vao);gl.uniformMatrix4fv(threeState.depthLocations.lightMVP,false,matMul(lightVP,model));gl.drawArrays(gl.TRIANGLES,0,threeState.meshes[o.type].count)}
+ for(let m of threeState.models.values())for(let part of m.primitives){gl.bindVertexArray(part.vao);gl.uniformMatrix4fv(threeState.depthLocations.lightMVP,false,matMul(lightVP,part.worldMatrix));gl.drawArrays(gl.TRIANGLES,0,part.count)}
  gl.bindVertexArray(null);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 function renderSky(proj,view){
@@ -231,6 +232,7 @@ function render3D(){
  if(!threeState.enabled||!init3D())return;let gl=threeState.gl,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(canvas3D.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas3D.clientHeight*dpr));if(canvas3D.width!==w||canvas3D.height!==h){canvas3D.width=w;canvas3D.height=h}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);let bg=hexColor(threeState.background);gl.clearColor(bg[0],bg[1],bg[2],bg[3]);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  let c=threeState.camera,pitch=c.rx,yaw=c.ry,forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)],target=[c.x+forward[0],c.y+forward[1],c.z+forward[2]],view=matLookAt([c.x,c.y,c.z],target),proj=matPerspective(c.fov,w/h,.1,1000),vp=matMul(proj,view),lightVP=getLightMatrix();
+ updateGLTFModels(performance.now());
  if(threeState.shadow.enabled)drawShadowPass(lightVP);
  renderSky(proj,view);
  gl.viewport(0,0,w,h);gl.useProgram(threeState.program);let amb=threeState.lights.ambient,ac=hexColor(amb.color),dirs=[...threeState.lights.directional.values()],dir=dirs[0]||{x:-.45,y:.85,z:.55,color:'#ffffff',intensity:.9},dc=hexColor(dir.color);
@@ -243,12 +245,164 @@ function render3D(){
   let mat=threeState.materials.get(o.material)||{},color=mat.color||o.color,tex=mat.texture?loadTexture(mat.texture):null;
   gl.bindVertexArray(mesh.vao);gl.uniformMatrix4fv(threeState.locations.mvp,false,mvp);gl.uniformMatrix4fv(threeState.locations.model,false,model);gl.uniform4fv(threeState.locations.color,hexColor(color));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.texture||null);gl.uniform1i(threeState.locations.tex,0);gl.uniform1i(threeState.locations.hasTex,tex?.ready?1:0);gl.uniform1f(threeState.locations.roughness,Number(mat.roughness??.65));gl.uniform1f(threeState.locations.metalness,Number(mat.metalness??0));gl.drawArrays(gl.TRIANGLES,0,mesh.count)
  }
+ for(let m of threeState.models.values())for(let part of m.primitives){
+  let model=part.worldMatrix,mat=part.material||{},tex=mat.texture?loadTexture(mat.texture):null;
+  gl.bindVertexArray(part.vao);gl.uniformMatrix4fv(threeState.locations.mvp,false,matMul(vp,model));gl.uniformMatrix4fv(threeState.locations.model,false,model);gl.uniform4fv(threeState.locations.color,hexColor(mat.color||'#ffffff'));gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex?.texture||null);gl.uniform1i(threeState.locations.tex,0);gl.uniform1i(threeState.locations.hasTex,tex?.ready?1:0);gl.uniform1f(threeState.locations.roughness,Number(mat.roughness??.65));gl.uniform1f(threeState.locations.metalness,Number(mat.metalness??0));gl.drawArrays(gl.TRIANGLES,0,part.count)
+ }
  gl.bindVertexArray(null);
 }
+
+// ---------------- AETHER MINE V3: Phase 3 GLTF + Character Animation ----------------
+function gltfComponentInfo(type){
+ const m={5120:[1,'getInt8',true],5121:[1,'getUint8',false],5122:[2,'getInt16',true],5123:[2,'getUint16',false],5125:[4,'getUint32',false],5126:[4,'getFloat32',true]};
+ if(!m[type])throw new Error('Unsupported glTF componentType '+type);return m[type];
+}
+function gltfTypeSize(type){return ({SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16})[type]||1}
+function gltfReadAccessor(gltf,buffers,index){
+ const a=gltf.accessors[index];if(!a)throw new Error('Missing glTF accessor '+index);
+ if(a.sparse)throw new Error('Sparse glTF accessors are not supported by this runtime yet');
+ const count=a.count,components=gltfTypeSize(a.type),out=new Float32Array(count*components);
+ if(a.bufferView===undefined)return out;
+ const viewInfo=gltf.bufferViews[a.bufferView],buffer=buffers[viewInfo.buffer],info=gltfComponentInfo(a.componentType);
+ const stride=viewInfo.byteStride||info[0]*components,offset=(viewInfo.byteOffset||0)+(a.byteOffset||0),dv=new DataView(buffer);
+ const read=(off)=>{let v=dv[info[1]](off,true);if(a.normalized){if(a.componentType===5120)return Math.max(v/127,-1);if(a.componentType===5121)return v/255;if(a.componentType===5122)return Math.max(v/32767,-1);if(a.componentType===5123)return v/65535}return v};
+ for(let i=0;i<count;i++)for(let c=0;c<components;c++)out[i*components+c]=read(offset+i*stride+c*info[0]);
+ return out;
+}
+function gltfMatTRS(t,q,s){
+ let x=q[0],y=q[1],z=q[2],w=q[3],x2=x+x,y2=y+y,z2=z+z,xx=x*x2,xy=x*y2,xz=x*z2,yy=y*y2,yz=y*z2,zz=z*z2,wx=w*x2,wy=w*y2,wz=w*z2;
+ return new Float32Array([(1-(yy+zz))*s[0],(xy+wz)*s[0],(xz-wy)*s[0],0,(xy-wz)*s[1],(1-(xx+zz))*s[1],(yz+wx)*s[1],0,(xz+wy)*s[2],(yz-wx)*s[2],(1-(xx+yy))*s[2],0,t[0],t[1],t[2],1]);
+}
+function matInverse4(a){
+ let out=new Float32Array(16),a00=a[0],a01=a[1],a02=a[2],a03=a[3],a10=a[4],a11=a[5],a12=a[6],a13=a[7],a20=a[8],a21=a[9],a22=a[10],a23=a[11],a30=a[12],a31=a[13],a32=a[14],a33=a[15];
+ let b00=a00*a11-a01*a10,b01=a00*a12-a02*a10,b02=a00*a13-a03*a10,b03=a01*a12-a02*a11,b04=a01*a13-a03*a11,b05=a02*a13-a03*a12,b06=a20*a31-a21*a30,b07=a20*a32-a22*a30,b08=a20*a33-a23*a30,b09=a21*a32-a22*a31,b10=a21*a33-a23*a31,b11=a22*a33-a23*a32;
+ let det=b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;if(!det)return matIdentity();det=1/det;
+ out[0]=(a11*b11-a12*b10+a13*b09)*det;out[1]=(a02*b10-a01*b11-a03*b09)*det;out[2]=(a31*b05-a32*b04+a33*b03)*det;out[3]=(a22*b04-a21*b05-a23*b03)*det;
+ out[4]=(a12*b08-a10*b11-a13*b07)*det;out[5]=(a00*b11-a02*b08+a03*b07)*det;out[6]=(a32*b02-a30*b05-a33*b01)*det;out[7]=(a20*b05-a22*b02+a23*b01)*det;
+ out[8]=(a10*b10-a11*b08+a13*b06)*det;out[9]=(a01*b08-a00*b10-a03*b06)*det;out[10]=(a30*b04-a31*b02+a33*b00)*det;out[11]=(a21*b02-a20*b04-a23*b00)*det;
+ out[12]=(a11*b07-a10*b09-a12*b06)*det;out[13]=(a00*b09-a01*b07+a02*b06)*det;out[14]=(a31*b01-a30*b03-a32*b00)*det;out[15]=(a20*b03-a21*b01+a22*b00)*det;return out;
+}
+function gltfVec3(m,v,w=1){return[m[0]*v[0]+m[4]*v[1]+m[8]*v[2]+m[12]*w,m[1]*v[0]+m[5]*v[1]+m[9]*v[2]+m[13]*w,m[2]*v[0]+m[6]*v[1]+m[10]*v[2]+m[14]*w]}
+function gltfQuatSlerp(a,b,t){
+ let cos=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3],bb=b;if(cos<0){cos=-cos;bb=[-b[0],-b[1],-b[2],-b[3]]}
+ if(cos>.9995){let q=a.map((v,i)=>v+(bb[i]-v)*t),l=Math.hypot(...q)||1;return q.map(v=>v/l)}
+ let th=Math.acos(Math.max(-1,Math.min(1,cos))),s=Math.sin(th);let x=Math.sin((1-t)*th)/s,y=Math.sin(t*th)/s;return a.map((v,i)=>v*x+bb[i]*y);
+}
+function gltfDataUri(uri){
+ let comma=uri.indexOf(',');if(comma<0)throw new Error('Invalid data URI');let meta=uri.slice(0,comma),data=uri.slice(comma+1);
+ if(meta.includes(';base64')){let bin=atob(data),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out.buffer}
+ return new TextEncoder().encode(decodeURIComponent(data)).buffer;
+}
+
+async function gltfFetchArrayBuffer(url){
+ try{let r=await fetch(url);if(r.ok||r.status===0)return await r.arrayBuffer();throw new Error('HTTP '+r.status)}
+ catch(first){return await new Promise((resolve,reject)=>{try{let x=new XMLHttpRequest();x.open('GET',url,true);x.responseType='arraybuffer';x.onload=()=>{if(x.status===200||x.status===0)resolve(x.response);else reject(first)};x.onerror=()=>reject(first);x.send()}catch(e){reject(first)}})}
+}
+
+async function gltfLoadSource(url){
+ let full=new URL(url,document.baseURI).href,raw=await gltfFetchArrayBuffer(full),json=null,bin=null;
+ if(raw.byteLength>=12&&new DataView(raw).getUint32(0,true)===0x46546c67){
+  let dv=new DataView(raw),offset=12;
+  while(offset+8<=raw.byteLength){let len=dv.getUint32(offset,true),type=dv.getUint32(offset+4,true),start=offset+8,chunk=raw.slice(start,start+len);if(type===0x4e4f534a)json=JSON.parse(new TextDecoder().decode(chunk).replace(/\0+$/,'').trim());else if(type===0x004e4942)bin=chunk;offset=start+len}
+  if(!json)throw new Error('GLB JSON chunk missing');
+ }else json=JSON.parse(new TextDecoder().decode(raw));
+ let buffers=[];
+ for(let i=0;i<(json.buffers||[]).length;i++){let b=json.buffers[i];if(!b.uri&&i===0&&bin)buffers.push(bin);else if(b.uri&&b.uri.startsWith('data:'))buffers.push(gltfDataUri(b.uri));else if(b.uri){buffers.push(await gltfFetchArrayBuffer(new URL(b.uri,full).href))}else throw new Error('glTF buffer '+i+' has no data')}
+ let imageUrls=[];
+ for(let im of (json.images||[])){if(im.uri){imageUrls.push(im.uri.startsWith('data:')?im.uri:new URL(im.uri,full).href)}else if(im.bufferView!==undefined){let bv=json.bufferViews[im.bufferView],blob=new Blob([buffers[bv.buffer].slice(bv.byteOffset||0,(bv.byteOffset||0)+bv.byteLength)],{type:im.mimeType||'application/octet-stream'});imageUrls.push(URL.createObjectURL(blob))}else imageUrls.push(null)}
+ let textureUrls=(json.textures||[]).map(t=>imageUrls[t.source]||null);
+ return{json,buffers,textureUrls};
+}
+function gltfMakeGpuMesh(gl,positions,normals,uvs,material,joints,weights){
+ let vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ function attr(name,data,size,dynamic=false){let loc=gl.getAttribLocation(threeState.program,name);if(loc<0)return null;let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);return b}
+ let pb=attr('aPosition',new Float32Array(positions),3,true),nb=attr('aNormal',new Float32Array(normals),3,true),ub=attr('aUV',new Float32Array(uvs),2,false);
+ gl.bindVertexArray(null);
+ return{vao,count:positions.length/3,positionBuffer:pb,normalBuffer:nb,basePositions:new Float32Array(positions),baseNormals:new Float32Array(normals),uvs:new Float32Array(uvs),joints:joints?new Float32Array(joints):null,weights:weights?new Float32Array(weights):null,material,worldMatrix:matIdentity(),nodeIndex:0,skinIndex:null};
+}
+function gltfTriangles(mode,indices){
+ if(mode===4||mode===undefined)return indices;
+ let out=[];if(mode===5){for(let i=2;i<indices.length;i++){let a=indices[i-2],b=indices[i-1],c=indices[i];if(i%2)[a,b,c]=[b,a,c];out.push(a,b,c)}}else if(mode===6){for(let i=2;i<indices.length;i++)out.push(indices[0],indices[i-1],indices[i])}return out;
+}
+function gltfFactorColor(f){if(!f)return'#ffffff';return'#'+f.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('')}
+async function loadGLTFModel(id,url,x,y,z,scale){
+ try{
+  if(!init3D())throw new Error('WebGL2 is not available');let {json:g,buffers,textureUrls}=await gltfLoadSource(url),gl=threeState.gl;
+  if(g.asset?.version&&!String(g.asset.version).startsWith('2'))throw new Error('Only glTF 2.x is supported');
+  let materials=(g.materials||[]).map(m=>{let p=m.pbrMetallicRoughness||{},ti=p.baseColorTexture?.index;return{color:gltfFactorColor(p.baseColorFactor),roughness:p.roughnessFactor??.65,metalness:p.metallicFactor??0,texture:ti!==undefined?textureUrls[ti]||null:null}});
+  let nodes=(g.nodes||[]).map((n,i)=>({translation:(n.translation||[0,0,0]).slice(),rotation:(n.rotation||[0,0,0,1]).slice(),scale:(n.scale||[1,1,1]).slice(),baseTranslation:(n.translation||[0,0,0]).slice(),baseRotation:(n.rotation||[0,0,0,1]).slice(),baseScale:(n.scale||[1,1,1]).slice(),matrix:n.matrix?new Float32Array(n.matrix):null,children:n.children||[],mesh:n.mesh,skin:n.skin,world:matIdentity(),parent:-1,index:i}));
+  nodes.forEach((n,i)=>n.children.forEach(c=>{if(nodes[c])nodes[c].parent=i}));
+  let skins=(g.skins||[]).map(s=>({joints:s.joints||[],inverseBind:s.inverseBindMatrices!==undefined?gltfReadAccessor(g,buffers,s.inverseBindMatrices):new Float32Array((s.joints||[]).length*16).map((_,i)=>i%17===0?1:0)}));
+  let primitives=[];
+  nodes.forEach((node,ni)=>{if(node.mesh===undefined)return;let mesh=g.meshes[node.mesh];for(let prim of (mesh.primitives||[])){
+   let at=prim.attributes||{};if(at.POSITION===undefined)continue;
+   let p=gltfReadAccessor(g,buffers,at.POSITION),nn=at.NORMAL!==undefined?gltfReadAccessor(g,buffers,at.NORMAL):new Float32Array(p.length).map((_,i)=>i%3===1?1:0),uv=at.TEXCOORD_0!==undefined?gltfReadAccessor(g,buffers,at.TEXCOORD_0):new Float32Array((p.length/3)*2);
+   let count=p.length/3,idx=prim.indices!==undefined?Array.from(gltfReadAccessor(g,buffers,prim.indices)):Array.from({length:count},(_,i)=>i);idx=gltfTriangles(prim.mode,idx);
+   if(!idx.length)continue;
+   let ep=[],en=[],eu=[],ej=[],ew=[],hasSkin=at.JOINTS_0!==undefined&&at.WEIGHTS_0!==undefined,j=gltfReadAccessor(g,buffers,at.JOINTS_0),w=gltfReadAccessor(g,buffers,at.WEIGHTS_0);
+   for(let ix of idx){ep.push(p[ix*3],p[ix*3+1],p[ix*3+2]);en.push(nn[ix*3],nn[ix*3+1],nn[ix*3+2]);eu.push(uv[ix*2]||0,uv[ix*2+1]||0);if(hasSkin){ej.push(j[ix*4],j[ix*4+1],j[ix*4+2],j[ix*4+3]);ew.push(w[ix*4],w[ix*4+1],w[ix*4+2],w[ix*4+3])}}
+   let mat=materials[prim.material]||{color:'#ffffff',roughness:.65,metalness:0,texture:null};
+   let gpu=gltfMakeGpuMesh(gl,ep,en,eu,mat,hasSkin?ej:null,hasSkin?ew:null);gpu.nodeIndex=ni;gpu.skinIndex=node.skin===undefined?null:node.skin;primitives.push(gpu);
+  }});
+  if(!primitives.length)throw new Error('No supported triangle mesh found in model');
+  let animations=(g.animations||[]).map((anim,animIndex)=>{
+   let samplers=(anim.samplers||[]).map(s=>({times:gltfReadAccessor(g,buffers,s.input),values:gltfReadAccessor(g,buffers,s.output),interpolation:s.interpolation||'LINEAR'}));
+   let channels=(anim.channels||[]).map(ch=>({sampler:samplers[ch.sampler],node:ch.target?.node,path:ch.target?.path})).filter(c=>c.sampler&&c.node!==undefined&&['translation','rotation','scale'].includes(c.path)&&c.sampler.interpolation!=='CUBICSPLINE');
+   if((anim.channels||[]).some(ch=>samplers[ch.sampler]?.interpolation==='CUBICSPLINE'))log('GLTF NOTE: CUBICSPLINE animation channel skipped in '+(anim.name||'unnamed clip'));
+   let duration=0;for(let c of channels)if(c.sampler.times.length)duration=Math.max(duration,c.sampler.times[c.sampler.times.length-1]);
+   return{name:anim.name||('Animation '+animIndex),channels,duration};
+  });
+  let model={id,url,x,y,z,rx:0,ry:0,rz:0,sx:scale||1,sy:scale||1,sz:scale||1,nodes,skins,primitives,animations,activeAnimation:null,animationStart:performance.now(),animationSpeed:1,animationLoop:true,loaded:true};
+  if(threeState.models.has(id))disposeGLTFModel(threeState.models.get(id));let pendingTransform=threeState.pendingModelTransforms.get(id);if(pendingTransform){Object.assign(model,pendingTransform);threeState.pendingModelTransforms.delete(id)}threeState.models.set(id,model);let pending=threeState.pendingAnimations.get(id);if(pending){threeState.pendingAnimations.delete(id);setModelAnimation(id,pending.name,pending.loop)}log('GLTF READY: '+id+' ('+primitives.length+' mesh parts, '+animations.length+' animations)');
+ }catch(e){log('GLTF LOAD ERROR ['+id+']: '+e.message)}
+}
+function gltfSample(channel,time){
+ let s=channel.sampler,ts=s.times,vals=s.values,n=ts.length;if(!n)return null;
+ if(time<=ts[0])return Array.from(vals.slice(0,channel.path==='rotation'?4:channel.path==='translation'||channel.path==='scale'?3:1));
+ if(time>=ts[n-1])return Array.from(vals.slice((n-1)*(channel.path==='rotation'?4:3),(n)*(channel.path==='rotation'?4:3)));
+ let hi=1;while(hi<n&&ts[hi]<time)hi++;let lo=hi-1,step=channel.path==='rotation'?4:3,a=Array.from(vals.slice(lo*step,(lo+1)*step)),b=Array.from(vals.slice(hi*step,(hi+1)*step));
+ if(s.interpolation==='STEP')return a;let t=(time-ts[lo])/(ts[hi]-ts[lo]||1);return channel.path==='rotation'?gltfQuatSlerp(a,b,t):a.map((v,i)=>v+(b[i]-v)*t);
+}
+function updateGLTFModels(now){
+ let gl=threeState.gl;if(!gl)return;
+ for(let m of threeState.models.values()){
+  for(let n of m.nodes){n.translation=n.baseTranslation.slice();n.rotation=n.baseRotation.slice();n.scale=n.baseScale.slice()}
+  let clip=m.animations.find(a=>a.name===m.activeAnimation);
+  if(clip&&clip.duration>0){let t=(now-m.animationStart)/1000*m.animationSpeed;if(m.animationLoop)t=t%clip.duration;else t=Math.min(t,clip.duration);for(let ch of clip.channels){let n=m.nodes[ch.node];if(!n)continue;let v=gltfSample(ch,t);if(v)n[ch.path]=v}}
+  let root=matMul(matMul(matMul(matMul(matTranslate(m.x,m.y,m.z),matRotateZ(m.rz)),matRotateY(m.ry)),matRotateX(m.rx)),matScale(m.sx,m.sy,m.sz));
+  let visit=(idx,parent)=>{let n=m.nodes[idx];if(!n)return;let local=n.matrix||gltfMatTRS(n.translation,n.rotation,n.scale);n.world=matMul(parent,local);for(let c of n.children)visit(c,n.world)};
+  let roots=m.nodes.filter(n=>n.parent<0);for(let n of roots)visit(n.index,matIdentity());
+  for(let part of m.primitives){
+   let node=m.nodes[part.nodeIndex],nodeWorld=node?.world||matIdentity();part.worldMatrix=matMul(root,nodeWorld);
+   if(part.skinIndex===null||!part.joints||!part.weights)continue;
+   let skin=m.skins[part.skinIndex];if(!skin)continue;let invMesh=matInverse4(nodeWorld),skinMats=skin.joints.map((joint,i)=>matMul(matMul(invMesh,m.nodes[joint]?.world||matIdentity()),skin.inverseBind.slice(i*16,i*16+16)));
+   let p=part.basePositions,norm=part.baseNormals,j=part.joints,w=part.weights,outP=new Float32Array(p.length),outN=new Float32Array(norm.length);
+   for(let v=0;v<p.length/3;v++){let pp=[0,0,0],nn=[0,0,0],sum=0;for(let k=0;k<4;k++){let wt=w[v*4+k],ji=j[v*4+k]|0,sm=skinMats[ji];if(wt<=0||!sm)continue;let q=gltfVec3(sm,[p[v*3],p[v*3+1],p[v*3+2]]),r=gltfVec3(sm,[norm[v*3],norm[v*3+1],norm[v*3+2]],0);for(let a=0;a<3;a++){pp[a]+=q[a]*wt;nn[a]+=r[a]*wt}sum+=wt}if(sum<=0){pp=[p[v*3],p[v*3+1],p[v*3+2]];nn=[norm[v*3],norm[v*3+1],norm[v*3+2]]}let nl=Math.hypot(...nn)||1;for(let a=0;a<3;a++){outP[v*3+a]=pp[a];outN[v*3+a]=nn[a]/nl}}
+   gl.bindBuffer(gl.ARRAY_BUFFER,part.positionBuffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,outP);gl.bindBuffer(gl.ARRAY_BUFFER,part.normalBuffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,outN);
+  }
+ }
+}
+
+function disposeGLTFModel(model){
+ if(!threeState.gl||!model)return;let gl=threeState.gl;
+ for(let p of model.primitives||[]){if(p.vao)gl.deleteVertexArray(p.vao);if(p.positionBuffer)gl.deleteBuffer(p.positionBuffer);if(p.normalBuffer)gl.deleteBuffer(p.normalBuffer)}
+}
+function clearGLTFModels(){
+ for(let m of threeState.models.values())disposeGLTFModel(m);
+ threeState.models.clear();
+}
+
+function setModelAnimation(id,name,loop=true){
+ let m=threeState.models.get(id);if(!m){threeState.pendingAnimations.set(id,{name,loop});return}
+ let q=String(name||'').toLowerCase(),clip=m.animations.find(a=>a.name.toLowerCase()===q)||m.animations.find(a=>a.name.toLowerCase().includes(q));
+ if(!clip){log('ANIMATION NOT FOUND ['+id+']: '+name);return}
+ m.activeAnimation=clip.name;m.animationStart=performance.now();m.animationLoop=loop;log('ANIMATION: '+id+' → '+clip.name);
+}
+
 function parse3D(row){
  let a=row.slice(4).split('\t').map(decode),cmd=a[0],n=i=>Number(a[i]||0),id=a[1];
  if(cmd==='mode'){threeState.enabled=a[1]==='3d';canvas3D.style.display=threeState.enabled?'block':'none';if(threeState.enabled&&!init3D())threeState.enabled=false}
- else if(cmd==='clear'){threeState.objects.clear();threeState.materials.clear();threeState.lights.directional.clear();threeState.lights.point.clear()}
+ else if(cmd==='clear'){threeState.objects.clear();clearGLTFModels();threeState.pendingAnimations.clear();threeState.pendingModelTransforms.clear();threeState.materials.clear();threeState.lights.directional.clear();threeState.lights.point.clear()}
  else if(cmd==='background'){threeState.background=a[1]||'#172337'}
  else if(cmd==='camera'){threeState.camera={x:n(1),y:n(2),z:n(3),rx:n(4),ry:n(5),rz:n(6),fov:n(7)||60}}
  else if(cmd==='object'){let oid=a[2],old=threeState.objects.get(oid)||{rx:0,ry:0,rz:0,material:null};threeState.objects.set(oid,{...old,type:a[1],x:n(3),y:n(4),z:n(5),sx:n(6),sy:n(7),sz:n(8),color:a[9]||'#64a8ff'})}
@@ -268,6 +422,13 @@ function parse3D(row){
  else if(cmd==='shadowquality'){let q=String(a[1]).toLowerCase(),size=Number(q);threeState.shadow.size=Number.isFinite(size)?Math.max(256,Math.min(2048,size)):(q==='low'?512:q==='high'?2048:1024);if(threeState.gl)initShadowTarget()}
  else if(cmd==='skycolor'){threeState.skyColor=a[1]||'#172337';threeState.background=threeState.skyColor}
  else if(cmd==='skytexture'){threeState.skyTextureUrl=a[1];threeState.skyTexture=null}
+ else if(cmd==='modelload')loadGLTFModel(a[1],a[2],n(3),n(4),n(5),n(6)||1)
+ else if(cmd==='modelremove'){disposeGLTFModel(threeState.models.get(a[1]));threeState.models.delete(a[1]);threeState.pendingModelTransforms.delete(a[1]);threeState.pendingAnimations.delete(a[1])}
+ else if(cmd==='modeltransform'){let m=threeState.models.get(a[1]),k=a[2],x=n(3),y=n(4),z=n(5);if(!m){let p=threeState.pendingModelTransforms.get(a[1])||{};if(k==='position')Object.assign(p,{x,y,z});else if(k==='rotation')Object.assign(p,{rx:x,ry:y,rz:z});else if(k==='scale')Object.assign(p,{sx:x,sy:y,sz:z});threeState.pendingModelTransforms.set(a[1],p)}else if(k==='position'){m.x=x;m.y=y;m.z=z}else if(k==='rotation'){m.rx=x;m.ry=y;m.rz=z}else if(k==='scale'){m.sx=x;m.sy=y;m.sz=z}}
+ else if(cmd==='animationplay')setModelAnimation(a[1],a[2],a[3]!=='0')
+ else if(cmd==='animationstop'){let m=threeState.models.get(a[1]);if(m)m.activeAnimation=null}
+ else if(cmd==='animationspeed'){let m=threeState.models.get(a[1]);if(m)m.animationSpeed=Math.max(0,Math.min(8,n(2)))}
+ else if(cmd==='characterstate'){let state=String(a[2]||'idle').toLowerCase();setModelAnimation(a[1],state,true)}
 }
 
 function parse(raw){
